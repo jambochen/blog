@@ -129,48 +129,72 @@ $$
 >
 > 從 CPython 3.13 起，選用 free-threaded 建置並停用全域直譯器鎖（GIL），同一個程序裡的多個執行緒就能在不同核心上同時執行 Python code。相較於預設建置，這種建置執行單執行緒工作時可能有額外開銷，幅度隨硬體與工作內容而異。這次 Gibbs 實驗使用啟用 GIL 的 CPython 3.15.2，圖中量到的是四個子程序各跑一條鏈的結果。[CPython 官方說明](https://docs.python.org/3.15/howto/free-threading-python.html)
 
+### 可移植性與依賴版本
+
+編寫 code 和執行 code 的不一定是同一臺電腦，也不一定是同一個人。執行其他人分享的分析時，常遇到 code 裡只有載入套件的指令，卻沒有寫清楚依賴版本。直接安裝最新版，可能因函數改名、參數變動或預設行為不同而出錯；即使能執行，結果也未必與原作者一致。此時便得逐一猜測對方使用的版本，有時修好一個套件，又與另一個套件的版本衝突，光是重建環境就花去不少時間。
+
+使用官方 rustup 安裝 Rust 時，Cargo 也會一併安裝，建立專案通常就是執行 `cargo new`，後續編譯也透過 Cargo 完成。專案在 `Cargo.toml` 宣告依賴，`Cargo.lock` 則記錄實際使用的版本，包括套件間接依賴的其他套件。code 如果引用了未宣告的外部套件，編譯便會報錯，不會因為其他專案裝過該套件就直接拿來使用。因此，依賴紀錄從建立專案時就已是工作流程的一部分。
+
+Python 的 uv 則需要另外安裝，其他人也可能使用 PDM、Poetry 等不同工具，或直接用 pip 安裝套件。如果目前環境剛好裝有所需套件，即使專案沒有記錄依賴，code 仍可能正常執行，直到換一臺電腦才發現少了套件或版本不符。因此，交由 Agent 編寫 Python 時，還需要主動指定專案管理工具，要求它記錄依賴並保存鎖定版本的檔案。
+
+R 也有 renv 可以保存與還原套件版本，但同樣需要另外採用。Cargo 的優勢在於依賴管理已是一般 Rust 專案流程的一部分，較不容易等到別人無法執行時，才發現少了環境紀錄。
+
 ### 編寫成本與閱讀成本
 
-Python 容易上手，因此常是非資工背景的學生學會的第一個程式語言，有時也是唯一會用的一個。Rust 對資料的持有與借用另有一套規則，即使有資工背景，學起來也有門檻。如今大部分 code 已可交由 Agent 編寫，對我而言，選擇語言時，上手的難度影響較小，反而是拿到一份自己沒有參與編寫的 code，是否容易讀懂，對後續維護的影響更大。
-
-在我接觸的 R 分析裡，也常見資料整理、模型、模擬與繪圖放在同一份數千行的檔案中。隔一段時間要修改其中一項功能，得先找出它依賴哪些前面建立的物件。R 可以拆檔，也能整理成套件，但只用 `source()` 把幾個檔案載入全域環境，函數與資料之間的依賴仍可能沒有寫清楚。我習慣依功能分開組織 code，讓各部分透過明確的參數與回傳值連接，因此選擇長期維護的計算核心時，也會考慮語言提供的模組與介面工具。[R 的 source 文件](https://stat.ethz.ch/R-manual/R-devel/library/base/html/source.html)、[R 套件 namespace 文件](https://cran.r-project.org/doc/manuals/r-release/R-exts.html#Package-namespaces)
+Python 容易上手，因此常是非資工背景的學生學會的第一個程式語言，有時也是唯一會用的一個。Rust 對資料的持有與借用另有一套規則，即使有資工背景，學起來也有門檻。如今大部分 code 已可交由 Agent 編寫，那麼相比上手難度，代碼的閱讀效率則更為重要。
 
 比如 Python 的函數可以接收不同型別的參數，回傳值也可以依輸入而變，自己做探索分析時很方便。但一份上千行的分析如果由 Agent 寫成，參數經過幾層 `*args`、`**kwargs` 轉交，單看函數定義，未必知道它實際收到哪些值；如果沿途還有函數修改同一份字典，要知道最後回傳了什麼，就得逐層查下去。
 
 以第一四分位數為例，如果結果只保存數值，讀者還須對照原先的機率順序，才能知道每一項代表什麼。
 
 ```python
-probs = [0.25, 0.75]
-result = [
-    quantile(data, p)
-    for p in probs
-]
+def quantiles(result, probs, *data):
+    result["quantiles"] = [quantile(data, p) for p in probs]
+
+def interval(result, *data, level):
+    lo, hi = mean_ci(data, level=level)
+    result["mean"] = {"interval": {"lower": lo, "upper": hi}}
+
+def summarize(values, labels, *metrics, **options):
+    report = {"n": len(values), "groups": {}}
+    for label in set(labels):
+        data = [x for x, g in zip(values, labels) if g == label]
+        result = report["groups"].setdefault(label, {"n": len(data)})
+        for metric, args, keys in metrics:
+            kwargs = {key: options[key] for key in keys}
+            metric(result, *args, *data, **kwargs)
+    return report
+
+metrics = [(quantiles, ([0.25, 0.75],), ()), (interval, (), ("level",))]
+result = summarize(values, labels, *metrics, level=0.95)
 ```
 
-我希望機率和數值一起保存在結果裡，閱讀時不必回頭找另一份設定。Rust 可以把這項約定寫進型別：
+而因為 Rust 是靜態類型語言，且有足夠強大的模式匹配，即使是 Agent 也會主動寫清類型和分支。
 
 ```rust
-struct QuantileEstimate {
-    probability: f64,
-    value: f64,
+struct Report { n: usize, groups: Vec<GroupSummary> }
+struct GroupSummary { label: String, n: usize, estimates: Vec<Estimate> }
+
+enum Metric { Quantile(f64), MeanCi(f64) }
+enum Estimate {
+    Quantile { probability: f64, value: f64 },
+    MeanCi { level: f64, lower: f64, upper: f64 },
+}
+
+impl Metric {
+    fn estimate(&self, data: &[f64]) -> Estimate {
+        match *self {
+            Self::Quantile(p) => Estimate::Quantile { probability: p, value: quantile(data, p) },
+            Self::MeanCi(level) => {
+                let (lower, upper) = mean_ci(data, level);
+                Estimate::MeanCi { level, lower, upper }
+            }
+        }
+    }
 }
 ```
 
-這一點來自資料設計：Python 也可以把機率和數值放在一起，用型別標註寫清楚回傳值，再用 Pydantic 驗證輸入與輸出的資料結構。
-
-如果每個指標接受哪些參數、產生哪些結果都已經定好，我也希望 Agent 每次修改都遵守這些約定，這時我寧可用 Rust 寫這段長期維護的核心。所有權與借用仍需要學，因為即使 Agent 寫出的 code 能通過編譯，我還是得判斷它為什麼複製資料、為什麼需要可變借用。
-
-### 工具與修改後的檢查
-
-比如用列舉型別 `Metric` 列出可計算的指標，再用 `match` 分別處理各個指標。要在報告裡加一項標準差時，我在 `Metric` 加入 `StdDev`，原來的 `match` 就少了一個分支，跑 `cargo check` 時，編譯器會指出 `StdDev` 尚未處理。另一項修改是對調信賴區間的上下界，兩個欄位都是 `f64`，仍可通過編譯，但用下界為 1、上界為 3 的已知區間測試，原應成立的 `lower <= upper` 就會失敗。[cargo check 文件](https://doc.rust-lang.org/cargo/commands/cargo-check.html)
-
-Python 專案裡，我可以用 Ruff 檢查常見的寫法問題，另用型別檢查器核對標註。審查 Agent 的修改時，我也會留意它有沒有加入 `Any` 或忽略診斷，讓原本要檢查的地方被跳過。
-
-在我身邊，R 專案能否隔一段時間重跑，往往取決於當初有沒有人用 renv 保存套件版本。Rust 的套件管理、建置與測試都有 Cargo 這個入口，我比較容易讓 Agent 沿用同一套流程。[Python 型別標註](https://docs.python.org/3/library/typing.html)、[renv 文件](https://rstudio.github.io/renv/articles/renv.html)、[Cargo 文件](https://doc.rust-lang.org/cargo/)
-
-通過編譯後，我會先跑與改動相關的小測試。γ-SUP 用三個點檢查單步更新與孤立點，再比較直接照公式計算和矩陣版在跨分塊、不同執行緒數下的結果。這次實驗也核對了三種實作的最終座標與群標籤。如果只看最後分出幾群，中間某一輪讀錯座標仍可能看不出來。
-
-R 的 `Rprof` 與 profvis 可以找出 R 層的熱點，但一次呼叫如果耗在底層的 C、C++ 或 Fortran code，RStudio 的 profiler 無法直接細分這段耗時。這次 γ-SUP 的三種實作都可以用 `perf` 量測，而以 Rust 編寫數值核心，對我而言還有一項方便之處，即定位到耗時的原生 code 後，可以直接修改同一份實作。[RStudio profiler 的範圍](https://support.posit.co/hc/en-us/articles/218221837-Profiling-R-code-with-the-RStudio-IDE)
+當然，Python 也完全可以通過 dataclass 或 Pydantic 以及完善的 Type hint 提升代碼可讀性。但這並不是科學計算領域常用的功能，因此除非指定讓 Agent 使用，否則 Agent 幾乎不會主動使用。
 
 ### 為什麼不選 C++
 
