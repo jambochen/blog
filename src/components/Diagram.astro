@@ -5,16 +5,19 @@ interface Props {
 	// Raw text of the figure file, imported with `?raw`.
 	source: string;
 	alt: string;
+	zoomable?: boolean;
 }
 
-const { source, alt } = Astro.props;
+const { source, alt, zoomable = true } = Astro.props;
 ---
 
 <figure class="diagram">
+	{zoomable ? <>
 	<button type="button" class="diagram-open" title="點擊放大">
 		<Fragment set:html={themeDiagram(source, alt)} />
 	</button>
 	<dialog class="diagram-zoom" aria-label={alt}></dialog>
+	</> : <Fragment set:html={themeDiagram(source, alt)} />}
 </figure>
 
 <style>
@@ -62,7 +65,7 @@ const { source, alt } = Astro.props;
 </style>
 
 <script>
-	for (const figure of document.querySelectorAll<HTMLElement>('.diagram')) {
+	for (const figure of document.querySelectorAll<HTMLElement>('.diagram:has(.diagram-open)')) {
 		const dialog = figure.querySelector('dialog')!;
 		figure.querySelector('.diagram-open')!.addEventListener('click', () => {
 			// Copied on first use, so the page does not carry every figure twice.

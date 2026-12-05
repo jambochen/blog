@@ -281,7 +281,12 @@ kbd {
 	visibility: hidden;
 }
 
+.prose figcaption {
+	text-align: center;
+}
+
 .prose table {
+	margin-inline: auto;
 	display: block;
 	width: max-content;
 	max-width: 100%;
@@ -297,6 +302,10 @@ kbd {
 	border-bottom: 1px solid var(--rule);
 	text-align: left;
 	vertical-align: top;
+}
+
+.prose:has(#不同計算任務下的表現) table :is(th, td):first-child {
+	white-space: nowrap;
 }
 
 .prose th {

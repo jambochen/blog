@@ -1,0 +1,60 @@
+---
+import Diagram from './Diagram.astro';
+import round from '../assets/scientific-rust/gamma-round-flow.html?raw';
+import weight from '../assets/scientific-rust/gamma-weight-flow.html?raw';
+import roundMobile from '../assets/scientific-rust/gamma-round-flow-mobile.html?raw';
+import weightMobile from '../assets/scientific-rust/gamma-weight-flow-mobile.html?raw';
+
+import execution from '../assets/scientific-rust/execution-flow.html?raw';
+import executionMobile from '../assets/scientific-rust/execution-flow-mobile.html?raw';
+import gibbs from '../assets/scientific-rust/gibbs-flow.html?raw';
+import gibbsMobile from '../assets/scientific-rust/gibbs-flow-mobile.html?raw';
+
+interface Props {
+  kind: 'round' | 'weight' | 'execution' | 'gibbs';
+}
+const { kind } = Astro.props;
+const figures = {
+  execution: {
+    source: execution,
+    mobile: executionMobile,
+    alt: '直譯時 CPU 執行直譯器來處理原始碼；預先編譯先產生機器碼，再交給 CPU 執行，同一份產物可重用。圖省略中間表示與混合實作。',
+  },
+  gibbs: {
+    source: gibbs,
+    mobile: gibbsMobile,
+    alt: '每輪給定母體平均與各中心觀測資料，條件獨立地抽各中心平均，再依這批新的中心平均抽下一個母體平均；各條鏈各自重複。',
+  },
+  round: {
+    source: round,
+    mobile: roundMobile,
+    alt: '各批共讀同一份舊座標，分別寫入互不重疊的新座標區塊，全部完成後才更新到下一輪；兩個批次示意資料依賴，不代表實際執行排程。',
+  },
+  weight: {
+    source: weight,
+    mobile: weightMobile,
+    alt: 'R 與 NumPy 整批建立距離、誤差界與布林陣列，再找出重算位置；Rust 在單欄走訪中判斷、重算、寫回權重並累加總和。之後各版再正規化權重，以矩陣乘法更新座標。',
+  },
+};
+---
+
+<div class="scientific-flow" data-scientific-flow={kind}>
+  <div class="wide"><Diagram source={figures[kind].source} alt={figures[kind].alt} zoomable={false} /></div>
+  <div class="compact"><Diagram source={figures[kind].mobile} alt={figures[kind].alt} zoomable={false} /></div>
+</div>
+
+<style>
+  .scientific-flow { container: scientific-flow / inline-size; margin-block: 1.5rem; border-block: 1px solid var(--rule); }
+  .scientific-flow :global(.diagram) { margin: 0; overflow-x: auto; }
+  .wide { display: none; }
+  .wide :global(svg) { min-width: 640px; }
+  .compact :global(svg) { min-width: 320px; }
+  @container scientific-flow (min-width: 640px) {
+    .wide { display: block; }
+    .compact { display: none; }
+  }
+  @media print {
+    .scientific-flow :global(.diagram) { overflow-x: visible; }
+    .scientific-flow :global(svg) { min-width: 0; }
+  }
+</style>

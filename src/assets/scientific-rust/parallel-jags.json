@@ -1,0 +1,56 @@
+[
+  {
+    "name": "gibbs-jags",
+    "rep": 0,
+    "python": "3.15.2",
+    "numpy": "2.5.5",
+    "seconds": 0.169,
+    "peak_rss_mib": 331.06640625,
+    "records": [
+      {
+        "seconds": 0.169,
+        "mean": 0.905627685,
+        "sd": 0.278411268,
+        "sampler": "bugs::ConjugateNormal",
+        "rjags": "4.17",
+        "jags": "4.3.2"
+      }
+    ]
+  },
+  {
+    "name": "gibbs-jags",
+    "rep": 1,
+    "python": "3.15.2",
+    "numpy": "2.5.5",
+    "seconds": 0.195,
+    "peak_rss_mib": 330.6953125,
+    "records": [
+      {
+        "seconds": 0.195,
+        "mean": 0.905627685,
+        "sd": 0.278411268,
+        "sampler": "bugs::ConjugateNormal",
+        "rjags": "4.17",
+        "jags": "4.3.2"
+      }
+    ]
+  },
+  {
+    "name": "gibbs-jags",
+    "rep": 2,
+    "python": "3.15.2",
+    "numpy": "2.5.5",
+    "seconds": 0.176,
+    "peak_rss_mib": 331.328125,
+    "records": [
+      {
+        "seconds": 0.176,
+        "mean": 0.905627685,
+        "sd": 0.278411268,
+        "sampler": "bugs::ConjugateNormal",
+        "rjags": "4.17",
+        "jags": "4.3.2"
+      }
+    ]
+  }
+]
