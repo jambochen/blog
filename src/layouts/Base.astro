@@ -12,7 +12,7 @@ interface Props {
 	card?: string;
 }
 
-const { title, description, wallpaper, card } = Astro.props;
+const { title, description, wallpaper = 'terrain', card } = Astro.props;
 ---
 
 <!doctype html>

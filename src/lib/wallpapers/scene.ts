@@ -19,8 +19,11 @@ export interface View {
 export interface Scene {
 	// What becomes of the scene behind the column of text. Absent leaves it whole.
 	column?: 'dimmed' | 'hidden';
+	minMargin?: number;
+	maxRatio?: number;
+	time?: number;
 	resize(view: View): void;
-	frame(context: CanvasRenderingContext2D, elapsed: number): void;
+	frame(context: CanvasRenderingContext2D, elapsed: number): void | number;
 	move?(x: number, y: number): void;
 }
 
