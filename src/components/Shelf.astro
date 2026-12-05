@@ -27,7 +27,7 @@ const shown = posts.slice(0, limit);
 	<ol>
 		{
 			shown.map(({ id, post, placement }) => (
-				<li>
+				<li class:list={{ standalone: !placement }}>
 					<a href={routes.post(id)}>
 						{placement ? (
 							<span class="number">{String(placement.number).padStart(2, '0')}</span>
@@ -196,6 +196,19 @@ const shown = posts.slice(0, limit);
 		.more a {
 			padding-left: calc(1.5rem + 3.25rem + 1rem);
 		}
+	}
+	.standalone a {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.standalone :global(.date) {
+		font-size: 0.85rem;
+	}
+	.standalone .title,
+	.standalone .description {
+		grid-column: 1;
+	}
+	.standalone .title {
+		margin-top: 0.25rem;
 	}
 	@media (prefers-reduced-motion: reduce) {
 		li a {

@@ -72,6 +72,10 @@ const { posts, showSeries = true } = Astro.props;
 		font-size: 0.9rem;
 		line-height: 1.6;
 	}
+	.text { min-width: 0; overflow-wrap: anywhere; }
+	@media (max-width: 34rem) {
+		a { grid-template-columns: minmax(0, 1fr); row-gap: 0.5rem; }
+	}
 	a:hover .title {
 		color: var(--accent);
 	}
