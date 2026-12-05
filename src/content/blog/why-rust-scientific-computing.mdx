@@ -1,0 +1,182 @@
+---
+title: 我為什麼用 Rust 做科學計算
+description: 研究中的演算法常需更換資料與參數，反覆進行模擬。計算的耗時與記憶體用量，以及 Agent 編寫後的閱讀與維護成本，都會影響計算核心的語言選擇。
+pubDate: '2026-11-30'
+draft: true
+tags: [Rust, Python, NumPy, R, 科學計算]
+---
+
+import BenchmarkPlots from '../../components/BenchmarkPlots.astro';
+import ScientificFlow from '../../components/ScientificFlow.astro';
+import ParallelWork from "../../components/ParallelWork.astro";
+
+資料分析常用 Python，而在我所處的統計領域，用 R 的人更多，也有人用 Julia。做探索分析時，這幾種語言都可以先執行一段 code，根據結果調整下一步。
+
+研究中有些演算法已經固定，只需更換資料或參數，反覆進行模擬與測試。這類工作一次計算的耗時會隨重跑次數累積，資料量又受記憶體限制，因此我選擇計算核心所用的語言時，除了考慮修改後是否容易核對，也會比較實際的耗時與記憶體用量。
+
+## 直譯、編譯與計算核心
+
+### 從 code 到電腦執行
+
+CPU 直接執行機器指令，不同架構所用的指令集可能不同，因此同一份機器碼未必能在另一種架構上執行。在 R 或 Python 裡寫下 `1 + 2` 時，使用者通常不需指定 CPU 指令，從 code 到實際運算由語言的實作處理，常見的方式有直譯與編譯。
+
+執行 R code 時，直譯器會依序處理其中的操作，比如遇到加法就取出兩個值相加，遇到迴圈則依條件重複執行。直譯器本身也是軟體，由 C 等語言寫成，編譯成機器碼後在 CPU 上執行。
+
+編譯器會把 code 轉成另一種表示，比如 Rust 常用預先編譯，由編譯器先產生機器碼，往後同一份 code 重跑多次，CPU 都可直接執行這份產物。修改 code 後才需要重新編譯相關部分，編譯器也可以在轉換時最佳化計算。
+
+以外文文件為例，先翻成中文需要時間，但同一份譯文可以重讀多次，每次都能依自己的速度閱讀，預先編譯也是如此。直譯則類似同步口譯，內容在當下翻譯，聽者接收內容的速度也受口譯進度限制。
+
+<figure style="margin-inline: 0">
+  <video controls muted playsinline preload="metadata" width="800" height="800" style="display: block; width: 100%; max-width: 32rem; height: auto; margin-inline: auto" aria-label="整份原始碼的預先編譯與逐行互動輸入動畫" poster={`${import.meta.env.BASE_URL}/figures/execution-poster.webp`} src={`${import.meta.env.BASE_URL}/figures/execution.mp4`} />
+  <figcaption>左側一次編譯整份原始碼，右側在互動環境逐行輸入。</figcaption>
+</figure>
+
+現代編譯器在產生機器碼時，通常會做多項最佳化。比如要算 `a * b + c * b`，其中 `a`、`b`、`c` 都是無號整數。照原式計算，CPU 會先做兩次乘法，再把結果相加。
+
+```asm
+MUL r0, a, b     ; r0 = a * b
+MUL r1, c, b     ; r1 = c * b
+ADD r0, r0, r1   ; r0 = r0 + r1
+```
+
+如果後面的 code 只用到總和，編譯器就可以提出共同因數 `b`，先把 `a` 和 `c` 相加，再乘一次 `b`。
+
+```asm
+ADD r0, a, c     ; r0 = a + c
+MUL r0, r0, b    ; r0 = r0 * b
+```
+
+有些直譯器也會在程式執行時編譯經常跑到的 code，這種做法稱為即時編譯（JIT）。例如一段迴圈反覆執行，JIT 可以把它編譯成機器碼，後面的迭代就能直接執行。
+
+### 把整組資料交給編譯好的核心
+
+R 與 Python 可以把繁重的計算交給底層以 C、C++ 或 Fortran 等語言編寫、預先編譯好的核心執行。因此，即使逐項執行 R 或 Python code 的開銷較大，處理大量資料時仍能有很好的效能，這也是它們廣泛用於資料分析的原因之一。
+
+例如 R 的 `x + y` 會把整組數值向量交給預先編譯的加法函數，由函數內部的迴圈完成逐項運算，減少每一項操作反覆經過直譯器的開銷。這種寫法稱為向量化，Python 的 NumPy 數值陣列函式庫也提供類似操作，改寫方法與適用限制見[[高效計算#向量化]]。
+
+## 不同計算任務下的表現
+
+| 環境 | 設定 |
+| --- | --- |
+| CPU | Intel Core i7-12700K，限用四顆效能核心 |
+| 系統 | Ubuntu 26.10（x86_64） |
+| 版本 | R 4.6.1、CPython 3.15.2、NumPy 2.5.5、rustc 1.100.0 |
+
+### 矩陣計算
+
+γ-SUP 透過反覆更新資料點的座標進行分群，更新後位置足夠接近的點歸為同一群。實驗比較 R、NumPy 與 Rust 執行這項計算的表現。設 $x_i$ 為第 $i$ 筆資料的座標，每輪先依兩筆資料的平方距離算出權重 $w_{ij}$，再以加權平均求出新座標 $x_i'$。
+
+$$
+w_{ij}=\left[\max\left(0,1-0.025\lVert x_i-x_j\rVert^2\right)\right]^{40},
+\qquad
+x_i'=\frac{\sum_{j=1}^{n} w_{ij}x_j}{\sum_{j=1}^{n} w_{ij}}.
+$$
+
+有 $n$ 筆資料，每一筆都要與全部 $n$ 筆計算權重，因此每輪共有 $n^2$ 個權重。各點對套用相同的公式，超出範圍的權重由 $\max$ 截為零，無須逐對寫 `if`。實作時可以分批用矩陣乘法計算點對的內積與最後的加權和，交給各語言的矩陣函式庫執行。
+
+| 項目 | 設定 |
+| --- | --- |
+| 資料 | 12,800 筆 × 100 維，雙精度浮點數共 10.24 MB（約 9.77 MiB） |
+| 實作 | R、NumPy 用 OpenBLAS；Rust 用 faer 0.24.4，以 `-C target-cpu=native` 編譯 |
+
+<BenchmarkPlots method="γ-SUP" />
+
+三版都分批計算，避免同時保存全部權重；若一次存下完整權重矩陣，光這部分就需要 1,250 MiB。矩陣乘法之外，權重計算與距離重算也需要走訪資料。R 與 NumPy 用多次陣列操作完成，Rust 則合併部分判斷與更新，因此選用矩陣函式庫後，周邊的資料處理仍值得檢查。
+
+對反覆調參數的工作，單次耗時會累積成等待時間。以各實作的平均耗時估算，依序重跑 100 次，單計運算時間，R 約需 56.4 分鐘，NumPy 約 25.0 分鐘，Rust 約 2.4 分鐘。
+
+### Gibbs 取樣
+
+實驗使用常態階層模型。設 $y_{ji}$ 為第 $j$ 個中心的第 $i$ 筆觀測，$\theta_j$ 為該中心的平均，$\mu$ 為母體平均：
+
+$$
+y_{ji}\mid\theta_j\sim N(\theta_j,16),\qquad
+\theta_j\mid\mu\sim N(\mu,1),\qquad
+\mu\sim N(0,25).
+$$
+
+其中 $j=1,\ldots,64$，每個中心有四筆觀測，常態分布的第二個參數為變異數。給定各中心平均後，觀測值條件獨立；給定 $\mu$ 後，各中心平均也條件獨立。
+
+同一條馬可夫鏈內，前後更新的依賴限制了平行計算的方式，因此這次把四條鏈分開執行。除了手寫 Gibbs，也用 rjags 呼叫 JAGS 的常態共軛取樣器，作為現成工具的對照。
+
+<ScientificFlow kind="gibbs" />
+
+| 項目 | 設定 |
+| --- | --- |
+| 模型 | 64 個中心，各四筆觀測；組內、組間標準差固定為 4、1 |
+| 先驗 | 母體平均 $\mu \sim N(0,25)$ |
+| 取樣 | 四條鏈各跑 40,000 輪，各捨去前 2,000 輪，共保留 152,000 筆 $\mu$ |
+| 實作 | R、Python／NumPy 與 Rust 手寫 Gibbs，另比較 R 呼叫 JAGS |
+| 平行 | R、Python 各用四個子程序，Rust 用四個執行緒 |
+| 計時 | 四條鏈完成的總耗時 |
+| 後驗平均 | 四版估計 0.9042 至 0.9057，解析值 0.9047 |
+| 後驗標準差 | 四版估計 0.2778 至 0.2801，解析值 0.2791 |
+
+<BenchmarkPlots method="Gibbs" />
+
+## 為什麼是 Rust
+
+### 多核心平行計算
+
+在 R 或 NumPy 裡做矩陣乘法，底層的 OpenBLAS 可依矩陣大小與執行緒設定，自行將一次乘法分給多個核心。做蒙地卡羅模擬時，若有幾組設定可以獨立執行，分工的單位已經是整次模擬，需要由寫模擬的人指定。
+
+四條鏈各自執行，途中不需交換結果，適合分給不同程序。如果改成每輪都要交換中間結果，資料傳遞與共享方式便會影響實作。Rust 的執行緒可以借用同一份唯讀輸入，各自保存亂數狀態與結果；要把分工單位從整次模擬改成一輪裡的一批資料，也可以沿用同一個程序。
+
+上述 Rust 實驗用標準函式庫建立四個執行緒。多組獨立模擬也可以交給 Rayon 分配；各組耗時不同時，先完成工作的執行緒便有機會接手其他待執行任務，減少等待。
+
+<ParallelWork />
+
+> **Python 的多執行緒**
+>
+> 從 CPython 3.13 起，選用 free-threaded 建置並停用全域直譯器鎖（GIL），同一個程序裡的多個執行緒就能在不同核心上同時執行 Python code。相較於預設建置，這種建置執行單執行緒工作時可能有額外開銷，幅度隨硬體與工作內容而異。這次 Gibbs 實驗使用啟用 GIL 的 CPython 3.15.2，圖中量到的是四個子程序各跑一條鏈的結果。[CPython 官方說明](https://docs.python.org/3.15/howto/free-threading-python.html)
+
+### 編寫成本與閱讀成本
+
+Python 容易上手，因此常是非資工背景的學生學會的第一個程式語言，有時也是唯一會用的一個。Rust 對資料的持有與借用另有一套規則，即使有資工背景，學起來也有門檻。如今大部分 code 已可交由 Agent 編寫，對我而言，選擇語言時，上手的難度影響較小，反而是拿到一份自己沒有參與編寫的 code，是否容易讀懂，對後續維護的影響更大。
+
+在我接觸的 R 分析裡，也常見資料整理、模型、模擬與繪圖放在同一份數千行的檔案中。隔一段時間要修改其中一項功能，得先找出它依賴哪些前面建立的物件。R 可以拆檔，也能整理成套件，但只用 `source()` 把幾個檔案載入全域環境，函數與資料之間的依賴仍可能沒有寫清楚。我習慣依功能分開組織 code，讓各部分透過明確的參數與回傳值連接，因此選擇長期維護的計算核心時，也會考慮語言提供的模組與介面工具。[R 的 source 文件](https://stat.ethz.ch/R-manual/R-devel/library/base/html/source.html)、[R 套件 namespace 文件](https://cran.r-project.org/doc/manuals/r-release/R-exts.html#Package-namespaces)
+
+比如 Python 的函數可以接收不同型別的參數，回傳值也可以依輸入而變，自己做探索分析時很方便。但一份上千行的分析如果由 Agent 寫成，參數經過幾層 `*args`、`**kwargs` 轉交，單看函數定義，未必知道它實際收到哪些值；如果沿途還有函數修改同一份字典，要知道最後回傳了什麼，就得逐層查下去。
+
+以第一四分位數為例，如果結果只保存數值，讀者還須對照原先的機率順序，才能知道每一項代表什麼。
+
+```python
+probs = [0.25, 0.75]
+result = [
+    quantile(data, p)
+    for p in probs
+]
+```
+
+我希望機率和數值一起保存在結果裡，閱讀時不必回頭找另一份設定。Rust 可以把這項約定寫進型別：
+
+```rust
+struct QuantileEstimate {
+    probability: f64,
+    value: f64,
+}
+```
+
+這一點來自資料設計：Python 也可以把機率和數值放在一起，用型別標註寫清楚回傳值，再用 Pydantic 驗證輸入與輸出的資料結構。
+
+如果每個指標接受哪些參數、產生哪些結果都已經定好，我也希望 Agent 每次修改都遵守這些約定，這時我寧可用 Rust 寫這段長期維護的核心。所有權與借用仍需要學，因為即使 Agent 寫出的 code 能通過編譯，我還是得判斷它為什麼複製資料、為什麼需要可變借用。
+
+### 工具與修改後的檢查
+
+比如用列舉型別 `Metric` 列出可計算的指標，再用 `match` 分別處理各個指標。要在報告裡加一項標準差時，我在 `Metric` 加入 `StdDev`，原來的 `match` 就少了一個分支，跑 `cargo check` 時，編譯器會指出 `StdDev` 尚未處理。另一項修改是對調信賴區間的上下界，兩個欄位都是 `f64`，仍可通過編譯，但用下界為 1、上界為 3 的已知區間測試，原應成立的 `lower <= upper` 就會失敗。[cargo check 文件](https://doc.rust-lang.org/cargo/commands/cargo-check.html)
+
+Python 專案裡，我可以用 Ruff 檢查常見的寫法問題，另用型別檢查器核對標註。審查 Agent 的修改時，我也會留意它有沒有加入 `Any` 或忽略診斷，讓原本要檢查的地方被跳過。
+
+在我身邊，R 專案能否隔一段時間重跑，往往取決於當初有沒有人用 renv 保存套件版本。Rust 的套件管理、建置與測試都有 Cargo 這個入口，我比較容易讓 Agent 沿用同一套流程。[Python 型別標註](https://docs.python.org/3/library/typing.html)、[renv 文件](https://rstudio.github.io/renv/articles/renv.html)、[Cargo 文件](https://doc.rust-lang.org/cargo/)
+
+通過編譯後，我會先跑與改動相關的小測試。γ-SUP 用三個點檢查單步更新與孤立點，再比較直接照公式計算和矩陣版在跨分塊、不同執行緒數下的結果。這次實驗也核對了三種實作的最終座標與群標籤。如果只看最後分出幾群，中間某一輪讀錯座標仍可能看不出來。
+
+R 的 `Rprof` 與 profvis 可以找出 R 層的熱點，但一次呼叫如果耗在底層的 C、C++ 或 Fortran code，RStudio 的 profiler 無法直接細分這段耗時。這次 γ-SUP 的三種實作都可以用 `perf` 量測，而以 Rust 編寫數值核心，對我而言還有一項方便之處，即定位到耗時的原生 code 後，可以直接修改同一份實作。[RStudio profiler 的範圍](https://support.posit.co/hc/en-us/articles/218221837-Profiling-R-code-with-the-RStudio-IDE)
+
+### 為什麼不選 C++
+
+R 與 NumPy 使用的 OpenBLAS 本就是由 C 與組合語言編寫的。我目前沒有大規模使用 C++，主要考慮的是閱讀與維護成本。C++ 為了相容既有 code，保留了不同年代的寫法與介面；同一件事有多種做法，讀者也須理解各自的規則。
+
+連輸出一個數值都有 `printf`、`std::cout`、`std::print` 等選擇。`printf` 的格式與參數型別若不相符，可能產生未定義行為；`std::cout` 的格式設定會保留在串流上，影響後續輸出；使用 C++23 的 `std::print`，則要確認工具鏈支援。
+
+目前我仍用 R 或 Python 做互動分析，演算法固定、需要大量重複執行時，再考慮用 Rust 寫計算核心。
