@@ -1,62 +1,83 @@
 ---
-import Shelf from '../components/Shelf.astro';
+import FormattedDate from '../components/FormattedDate.astro';
 import { SITE_DESCRIPTION, SITE_TITLE } from '../consts';
 import Base from '../layouts/Base.astro';
 import { getCatalogue } from '../lib/siteCatalogue';
+import { placementLabel } from '../lib/catalogue';
 import { routes } from '../lib/siteRoutes';
 import { transitionNames } from '../lib/transitionNames';
 
-const SERIES_COUNT = 5;
-const STANDALONE_COUNT = 8;
-
-const { posts, series: allSeries, standalone } = await getCatalogue();
+const { posts, series: allSeries } = await getCatalogue();
+const LATEST_COUNT = 12;
 ---
 
 <Base title={SITE_TITLE} description={SITE_DESCRIPTION}>
 	<div class="wrap page">
 		<h1 class="sr-only">{SITE_TITLE}</h1>
-
-		{
-			allSeries.map((series) => (
-				<Shelf
-					name={series.name}
-					href={routes.series(series.key)}
-					posts={series.episodes}
-					tone={series.tone}
-					transitionName={transitionNames.series(series.key)}
-					limit={SERIES_COUNT}
-				/>
-			))
-		}
-
-		{
-			standalone.length > 0 && (
-				<Shelf name="單篇文章" href={routes.posts} posts={standalone.slice(0, STANDALONE_COUNT)} />
-			)
-		}
-		{
-			standalone.length > STANDALONE_COUNT && (
-				<p class="all">
-					<a href={routes.posts}>看全部 {posts.length} 篇文章</a>
-				</p>
-			)
-		}
-
-		{
-			posts.length === 0 && (
-				<p>
-					還沒有文章。在 <code>src/content/blog/</code> 新增一個 Markdown 檔，它就會出現在這裡。
-				</p>
-			)
-		}
+		<nav class="reading-start" aria-label="閱讀入口">
+			<a href="#latest">讀最新文章</a>
+			{allSeries.length > 0 && <a href="#series">依系列主題閱讀</a>}
+			<a href={routes.posts}>瀏覽全部文章</a>
+		</nav>
+		<div class="home-layout">
+			<section aria-labelledby="latest">
+				<h2 id="latest" tabindex="-1">最新文章</h2>
+				<ol class="feed">
+					{posts.slice(0, LATEST_COUNT).map(({ id, post, series, placement }) => (
+						<li>
+							<article>
+								<h3><a href={routes.post(id)} style={{ viewTransitionName: transitionNames.post(id) }}>{post.data.title}</a></h3>
+								<div class="meta">
+									<FormattedDate date={post.data.pubDate} />
+									{series && placement && <a href={routes.series(series.key)}>{series.name} · {placementLabel(placement)}</a>}
+								</div>
+								<p>{post.data.description}</p>
+							</article>
+						</li>
+					))}
+				</ol>
+				{posts.length === 0 && <p>還沒有文章。</p>}
+				{posts.length > LATEST_COUNT && <p class="all"><a href={routes.posts}>看全部 {posts.length} 篇文章</a></p>}
+			</section>
+			{allSeries.length > 0 && <aside aria-labelledby="series">
+				<h2 id="series" tabindex="-1">系列</h2>
+				<ul class="series-list">
+					{allSeries.map((series) => <li>
+						<h3><a href={routes.series(series.key)} style={{ viewTransitionName: transitionNames.series(series.key) }}>{series.name}</a></h3>
+						{series.description && <p>{series.description}</p>}
+						<span class="count">共 {series.episodes.length} 篇</span>
+						{series.episodes[0] && <a class="start-series" href={routes.post(series.episodes[0].id)} aria-label={`${series.name}：從第一篇開始`}>從第一篇開始</a>}
+					</li>)}
+				</ul>
+			</aside>}
+		</div>
 	</div>
 </Base>
 
 <style>
-	.page > :global(.shelf + .shelf) {
-		margin-top: 1.5rem;
+	.reading-start { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; margin-bottom: 1.5rem; }
+	.reading-start a, .start-series { display: inline-flex; align-items: center; min-height: 44px; font-size: 0.9rem; }
+	.start-series { margin-top: 0.5rem; }
+	h2[id] { scroll-margin-top: 2rem; }
+	.home-layout { display: grid; gap: 3rem; }
+	section, aside { min-width: 0; }
+	h2 { margin: 0; padding-block: 1rem; border-top: 0.3rem solid var(--ink); font-family: var(--font-mincho); font-size: 1.563rem; font-weight: 900; }
+	.feed, .series-list { list-style: none; margin: 0; padding: 0; }
+	li { border-top: 1px solid var(--rule); padding-block: 1.5rem; }
+	h3 { margin: 0; font-family: var(--font-mincho); font-size: 1.563rem; font-weight: 700; line-height: 1.45; overflow-wrap: anywhere; text-wrap: pretty; }
+	h3 a { color: var(--ink); text-decoration: none; }
+	h3 a:hover, h3 a:focus-visible { color: var(--accent); text-decoration: underline; }
+	.meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 1rem; margin-top: 0.75rem; font-size: 0.8rem; color: var(--muted); }
+	.meta :global(time) { font-size: inherit; white-space: nowrap; flex-shrink: 0; }
+	.meta a { color: inherit; }
+	p { margin: 0.75rem 0 0; color: var(--muted); font-size: 0.9rem; line-height: 1.85; overflow-wrap: anywhere; }
+	.series-list h3 { font-size: 1.25rem; }
+	.count { display: block; margin-top: 0.75rem; font-size: 0.8rem; color: var(--muted); }
+	.all { padding-top: 1rem; border-top: 1px solid var(--rule); }
+	@media (max-width: 34rem) {
+		h3 { font-size: 1.25rem; }
+		li { padding-block: 1.25rem; }
+		.reading-start { column-gap: 1rem; }
 	}
-	.all {
-		margin: 1.5rem 0 0;
-	}
+	@media (min-width: 52rem) { .home-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 18rem); gap: 3rem; } }
 </style>
