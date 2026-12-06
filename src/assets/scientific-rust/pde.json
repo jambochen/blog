@@ -4,7 +4,7 @@
     "source": "src/assets/scientific-rust/pde-results-4core.csv",
     "series": [
       {
-        "label": "R／CHOLMOD",
+        "label": "R（CHOLMOD）",
         "method": "chol_simp",
         "seconds": [
           0.489,
@@ -17,7 +17,7 @@
         ]
       },
       {
-        "label": "Python／SuperLU",
+        "label": "Python（SuperLU）",
         "method": "lu_mmd",
         "seconds": [
           0.670916903,
@@ -30,7 +30,7 @@
         ]
       },
       {
-        "label": "Rust／faer",
+        "label": "Rust（faer）",
         "method": "chol_simp",
         "seconds": [
           0.596356366,
@@ -49,7 +49,7 @@
     "source": "src/assets/scientific-rust/pde-scale-results.csv",
     "series": [
       {
-        "label": "R／CHOLMOD",
+        "label": "R（CHOLMOD）",
         "method": "chol_super",
         "seconds": [
           15.525,
@@ -58,7 +58,7 @@
         ]
       },
       {
-        "label": "Python／SuperLU",
+        "label": "Python（SuperLU）",
         "method": "lu_mmd",
         "seconds": [
           16.590061052,
@@ -67,7 +67,7 @@
         ]
       },
       {
-        "label": "Rust／faer",
+        "label": "Rust（faer）",
         "method": "chol_super",
         "seconds": [
           15.19794298,
