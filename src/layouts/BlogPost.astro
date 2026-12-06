@@ -6,7 +6,7 @@ import PostHeader from '../components/PostHeader.astro';
 import PostOutline from '../components/PostOutline.astro';
 import ToBeContinued from '../components/ToBeContinued.astro';
 import XrefPreview from '../components/XrefPreview.astro';
-import { SITE_TITLE } from '../consts';
+import { AUTHOR_NAME, SITE_TITLE } from '../consts';
 import type { Turn } from '../lib/catalogue';
 import type { SiteEntry } from '../lib/siteCatalogue';
 import { routes } from '../lib/siteRoutes';
@@ -21,10 +21,33 @@ interface Props {
 
 const { entry, turn, headings } = Astro.props;
 const { previous, next, stillToCome, continues } = turn;
-const { title, description } = entry.post.data;
+const { title, description, pubDate, updatedDate } = entry.post.data;
+const authorURL = new URL(routes.about, Astro.site).href;
+const postURL = new URL(routes.post(entry.id), Astro.site).href;
+const structuredData = {
+	'@context': 'https://schema.org',
+	'@type': 'BlogPosting',
+	'@id': `${postURL}#article`,
+	url: postURL,
+	mainEntityOfPage: postURL,
+	headline: title,
+	description,
+	image: new URL(routes.postCard(entry.id), Astro.site).href,
+	inLanguage: 'zh-Hant',
+	datePublished: pubDate.toISOString(),
+	...(updatedDate && { dateModified: updatedDate.toISOString() }),
+	author: { '@type': 'Person', name: AUTHOR_NAME, url: authorURL },
+};
 ---
 
-<Base title={`${title} | ${SITE_TITLE}`} description={description} wallpaper="threeBody" card={routes.postCard(entry.id)}>
+<Base title={`${title} | ${SITE_TITLE}`} description={description} wallpaper="threeBody" card={routes.postCard(entry.id)} type="article">
+	<Fragment slot="head">
+		<meta name="author" content={AUTHOR_NAME} />
+		<meta property="article:author" content={authorURL} />
+		<meta property="article:published_time" content={pubDate.toISOString()} />
+		{updatedDate && <meta property="article:modified_time" content={updatedDate.toISOString()} />}
+		<script type="application/ld+json" set:html={JSON.stringify(structuredData).replace(/</g, '\\u003c')} />
+	</Fragment>
 	<article data-pagefind-body data-tone={entry.series?.tone}>
 		<PostHeader entry={entry} />
 		<div class="wrap body">

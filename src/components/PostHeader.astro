@@ -4,6 +4,7 @@ import type { SiteEntry } from '../lib/siteCatalogue';
 import { routes } from '../lib/siteRoutes';
 import { transitionNames } from '../lib/transitionNames';
 import FormattedDate from './FormattedDate.astro';
+import { AUTHOR_NAME } from '../consts';
 
 interface Props {
 	entry: SiteEntry;
@@ -31,6 +32,7 @@ const { title, description, pubDate, updatedDate, tags } = entry.post.data;
 		<h1 style={{ viewTransitionName: transitionNames.post(entry.id) }}>{title}</h1>
 		<p class="description">{description}</p>
 		<p class="meta">
+			<a href={routes.about} rel="author">{AUTHOR_NAME}</a>
 			<span>發佈於 <FormattedDate date={pubDate} /></span>
 			{updatedDate && <span>更新於 <FormattedDate date={updatedDate} /></span>}
 			{tags.map((tag) => <span>#{tag}</span>)}
@@ -93,6 +95,9 @@ const { title, description, pubDate, updatedDate, tags } = entry.post.data;
 		font-size: 0.9rem;
 	}
 	.meta :global(.date) {
+		color: inherit;
+	}
+	.meta a {
 		color: inherit;
 	}
 

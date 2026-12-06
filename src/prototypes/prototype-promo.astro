@@ -1,0 +1,373 @@
+---
+// PROTOTYPE, throwaway (branch prototype-promo-motion): three motion variants for promoting the Rust
+// scientific-computing post on Facebook, LinkedIn and Instagram. Switch with ?variant=A|B|C, freeze a frame
+// with ?t=<seconds>, change the frame with ?format=4x5|9x16|1x1. Not for main.
+import BaseHead from '../components/BaseHead.astro';
+import gamma from '../assets/scientific-rust/gamma.json';
+import sampling from '../assets/scientific-rust/parallel-sampling.json';
+import pde from '../assets/scientific-rust/pde.json';
+
+const mean = (values: number[]) => values.reduce((total, value) => total + value, 0) / values.length;
+const gammaTime = (name: string) => mean(gamma.filter(run => run.n === 12800 && run.implementation === name).map(run => run.seconds));
+const gibbsTime = (name: string) => mean(sampling.filter(run => run.name === name).map(run => run.seconds));
+const pdeTime = (language: string) => mean(pde.find(group => group.grid === 1024)!.series.find(item => item.label.startsWith(language))!.seconds);
+
+const experiments = [
+	{ name: 'γ-SUP', r: gammaTime('r'), rust: gammaTime('rust-native') },
+	{ name: 'Gibbs', r: gibbsTime('gibbs-r'), rust: gibbsTime('gibbs-std') },
+	{ name: 'PDE', r: pdeTime('R'), rust: pdeTime('Rust') },
+];
+const TITLE = '我為什麼用 Rust 做科學計算';
+const URL_TEXT = 'jambochen.github.io/blog';
+---
+
+<!doctype html>
+<html lang="zh-Hant" data-theme="light">
+	<head>
+		<BaseHead title="PROTOTYPE promo motion" description="prototype" />
+	</head>
+	<body>
+		<div class="viewport">
+			<div class="stage" data-stage>
+				<!-- A: one number. R's bar shrinks to Rust's, the time counts down, 23× lands. -->
+				<section class="variant" data-variant="A">
+					<p class="kicker-free">γ-SUP</p>
+					<div class="a-rows">
+						<div class="a-row"><span class="who">R</span><div class="a-bar r"></div><output data-a-r>0.0</output></div>
+						<div class="a-row"><span class="who">Rust</span><div class="a-bar rust" data-a-rust></div><output data-a-rust-t>0.0</output></div>
+					</div>
+					<p class="hero" data-a-hero>{Math.round(experiments[0].r / experiments[0].rust)}×</p>
+				</section>
+
+				<!-- B: a race. Three pairs of lanes fill in time-lapse; Rust wins two and ties the third. -->
+				<section class="variant" data-variant="B">
+					<div class="b-lanes">
+						{experiments.map(experiment => <div class="b-group" data-r={experiment.r} data-rust={experiment.rust}>
+							<p class="b-name">{experiment.name}</p>
+							<div class="b-lane"><span class="who">R</span><div class="b-track"><i data-b="r"></i></div><b data-b-done="r"></b></div>
+							<div class="b-lane"><span class="who">Rust</span><div class="b-track"><i data-b="rust"></i></div><b data-b-done="rust"></b></div>
+						</div>)}
+					</div>
+					<div class="b-scores">
+						{experiments.map(experiment => <span data-b-score>{(experiment.r / experiment.rust).toFixed(experiment.r / experiment.rust < 2 ? 1 : 0)}×</span>)}
+					</div>
+				</section>
+
+				<!-- C: compile once. One pass makes a block that every run reuses; the interpreter is passed through every time. -->
+				<section class="variant" data-variant="C">
+					<div class="c-lane" data-c="compiled">
+						<span class="who">compile</span>
+						<div class="c-code">{[0, 1, 2].map(i => <i data-c-token={i}></i>)}</div>
+						<div class="c-box" data-c-box>compile</div>
+						<div class="c-artifact" data-c-artifact>{[0, 1, 2].map(() => <i></i>)}</div>
+						<div class="c-cpu">CPU</div>
+						<div class="c-marks" data-c-marks></div>
+					</div>
+					<div class="c-lane" data-c="interpreted">
+						<span class="who">interpret</span>
+						<div class="c-code">{[0, 1, 2].map(i => <i data-c-token={i}></i>)}</div>
+						<div class="c-cpu wide"><div class="c-box inner" data-c-box>interpret</div><span>CPU</span></div>
+						<div class="c-marks" data-c-marks></div>
+					</div>
+					<p class="c-runs">run <output data-c-run>0</output></p>
+				</section>
+
+				<!-- D: compile once, vertical. Both columns run the same three lines from the top on every run; only the left one
+				     translates them once and keeps the result. Built vertical-first for Reels and Stories. -->
+				<section class="variant" data-variant="D">
+					<p class="d-hook">同一段 code 跑 4 次，要翻譯幾次？</p>
+					<div class="d-cols">
+						<div class="d-col" data-d="compiled">
+							<p class="who">compile</p>
+							<div class="d-code">{[0, 1, 2].map(i => <i data-d-token={i}></i>)}</div>
+							<div class="d-box" data-d-box>compile</div>
+							<div class="d-artifact" data-d-artifact>{[0, 1, 2].map(i => <i data-d-line={i}></i>)}</div>
+							<div class="d-cpu">CPU</div>
+							<div class="d-marks" data-d-marks></div>
+							<output class="d-count" data-d-count>0</output>
+						</div>
+						<div class="d-col" data-d="interpreted">
+							<p class="who">interpret</p>
+							<div class="d-code">{[0, 1, 2].map(i => <i data-d-token={i}></i>)}</div>
+							<div class="d-cpu tall"><div class="d-box" data-d-box>interpret</div><span>CPU</span></div>
+							<div class="d-marks" data-d-marks></div>
+							<output class="d-count" data-d-count>0</output>
+						</div>
+					</div>
+					<p class="d-runs">run <output data-d-run>0</output></p>
+				</section>
+
+				<!-- Shared end card. -->
+				<footer class="end" data-end>
+					<p class="end-title">{TITLE}</p>
+					<p class="end-url">{URL_TEXT}</p>
+				</footer>
+			</div>
+		</div>
+
+		<nav class="proto-bar" aria-label="prototype variant switcher">
+			<button type="button" data-prev>←</button>
+			<span data-label></span>
+			<button type="button" data-next>→</button>
+		</nav>
+
+		<script>
+			const VARIANTS = { A: 'Shrink', B: 'Race', C: 'Compile once', D: 'Compile once, vertical' } as const;
+			type Key = keyof typeof VARIANTS;
+			const KEYS = Object.keys(VARIANTS) as Key[];
+			const params = new URLSearchParams(location.search);
+			// Every timing below is written on a 12 s script; SPEED compresses it into a shorter loop.
+			const SPEED = Number(params.get('speed') ?? 12 / 7);
+			const LOOP = 12 / SPEED;
+			let variant = (KEYS.includes(params.get('variant') as Key) ? params.get('variant') : 'A') as Key;
+			const frozen = params.has('t') ? Number(params.get('t')) : null;
+			const format = params.get('format') ?? '4x5';
+			const SIZE: Record<string, [number, number]> = { '4x5': [1080, 1350], '9x16': [1080, 1920], '1x1': [1080, 1080] };
+			const [W, H] = SIZE[format] ?? SIZE['4x5'];
+
+			const stage = document.querySelector<HTMLElement>('[data-stage]')!;
+			stage.style.width = W + 'px';
+			stage.style.height = H + 'px';
+			const fit = () => stage.style.setProperty('--scale', String(Math.min(innerWidth / W, (innerHeight - 64) / H, 1)));
+			addEventListener('resize', fit);
+			fit();
+
+			const clamp = (v: number) => Math.max(0, Math.min(1, v));
+			const ease = (v: number) => 1 - Math.pow(1 - clamp(v), 3);
+			const span = (t: number, a: number, b: number) => ease((t - a) / (b - a));
+			const endCard = (t: number) => {
+				const e = span(t, 9.2, 9.9);
+				const end = stage.querySelector<HTMLElement>('[data-end]')!;
+				end.style.opacity = String(e);
+				end.style.transform = `translateY(${(1 - e) * 24}px)`;
+				return 1 - e * 0.94;
+			};
+
+			function drawA(t: number) {
+				const root = stage.querySelector<HTMLElement>('[data-variant="A"]')!;
+				const rows = [...stage.querySelectorAll<HTMLElement>('.b-group')].map(g => ({ r: Number(g.dataset.r), rust: Number(g.dataset.rust) }));
+				const { r, rust } = rows[0];
+				const grow = span(t, 0.3, 1.6);
+				const shrink = span(t, 2.2, 4.4);
+				(root.querySelector('.a-bar.r') as HTMLElement).style.width = `${grow * 100}%`;
+				const rustWidth = grow * (1 - shrink * (1 - rust / r));
+				(root.querySelector('[data-a-rust]') as HTMLElement).style.width = `${rustWidth * 100}%`;
+				root.querySelector('[data-a-r]')!.textContent = `${(grow * r).toFixed(1)} s`;
+				root.querySelector('[data-a-rust-t]')!.textContent = `${(rustWidth * r).toFixed(1)} s`;
+				const hero = root.querySelector<HTMLElement>('[data-a-hero]')!;
+				const h = span(t, 4.8, 5.6);
+				hero.style.opacity = String(h);
+				hero.style.transform = `scale(${0.85 + 0.15 * h})`;
+				root.style.opacity = String(endCard(t));
+			}
+
+			function drawB(t: number) {
+				const root = stage.querySelector<HTMLElement>('[data-variant="B"]')!;
+				// The race runs 0.5–7.5 s; the slowest lane of each pair reaches the end at 7.5 s.
+				const groups = [...root.querySelectorAll<HTMLElement>('.b-group')];
+				groups.forEach(group => {
+					const r = Number(group.dataset.r), rust = Number(group.dataset.rust);
+					const longest = Math.max(r, rust);
+					const clock = clamp((t - 0.5) / 7) * longest;
+					for (const [key, value] of [['r', r], ['rust', rust]] as const) {
+						(group.querySelector(`[data-b="${key}"]`) as HTMLElement).style.width = `${100 * Math.min(clock, value) / longest}%`;
+						const done = group.querySelector<HTMLElement>(`[data-b-done="${key}"]`)!;
+						done.textContent = clock >= value ? '✓' : '';
+					}
+				});
+				root.querySelectorAll<HTMLElement>('[data-b-score]').forEach((score, i) => {
+					const s = span(t, 7.7 + i * 0.25, 8.3 + i * 0.25);
+					score.style.opacity = String(s);
+				});
+				root.style.opacity = String(endCard(t));
+			}
+
+			function drawC(t: number) {
+				const root = stage.querySelector<HTMLElement>('[data-variant="C"]')!;
+				// Four runs of 2 s from 0.8 s; the compiler works once, in the first 0.8 s.
+				const run = t < 0.8 ? 0 : Math.min(4, Math.floor((t - 0.8) / 2) + 1);
+				const within = t < 0.8 ? 0 : ((t - 0.8) % 2) / 2;
+				root.querySelector('[data-c-run]')!.textContent = String(run);
+				const compiled = root.querySelector<HTMLElement>('[data-c="compiled"]')!;
+				const interpreted = root.querySelector<HTMLElement>('[data-c="interpreted"]')!;
+				const made = span(t, 0.1, 0.8);
+				compiled.querySelectorAll<HTMLElement>('[data-c-token]').forEach(token => {
+					token.style.transform = `translateX(${made * 260}px) scale(${1 - made * 0.6})`;
+					token.style.opacity = String(1 - made);
+				});
+				compiled.querySelector<HTMLElement>('[data-c-box]')!.style.opacity = String(1 - span(t, 0.9, 1.6) * 0.75);
+				compiled.querySelector<HTMLElement>('[data-c-artifact]')!.style.opacity = String(made);
+				const compileMarks = t >= 0.8 ? 1 : 0;
+				compiled.querySelector('[data-c-marks]')!.innerHTML = '<i></i>'.repeat(compileMarks);
+				// The interpreter takes each of the three lines through its box on every run.
+				const line = Math.min(2, Math.floor(within * 3));
+				const step = (within * 3) % 1;
+				interpreted.querySelectorAll<HTMLElement>('[data-c-token]').forEach((token, i) => {
+					const active = run > 0 && run <= 4 && i === line && t < 8.8;
+					token.style.transform = active ? `translateX(${ease(step) * 300}px)` : 'none';
+					token.style.opacity = active ? String(1 - step * 0.7) : '1';
+				});
+				const passes = run === 0 ? 0 : Math.min(12, (run - 1) * 3 + (t >= 8.8 ? 3 : line + (step > 0.5 ? 1 : 0)));
+				interpreted.querySelector('[data-c-marks]')!.innerHTML = '<i></i>'.repeat(passes);
+				root.style.opacity = String(endCard(t));
+			}
+
+			function drawD(t: number) {
+				const root = stage.querySelector<HTMLElement>('[data-variant="D"]')!;
+				// Script: compile in 0–0.8 s, then four runs of 2 s; each run steps through the three lines in order.
+				const run = t < 0.8 ? 0 : Math.min(4, Math.floor((t - 0.8) / 2) + 1);
+				const finished = t >= 8.8;
+				const within = t < 0.8 || finished ? 0 : ((t - 0.8) % 2) / 2;
+				const line = Math.min(2, Math.floor(within * 3));
+				const step = (within * 3) % 1;
+				root.querySelector('[data-d-run]')!.textContent = String(run);
+
+				const compiled = root.querySelector<HTMLElement>('[data-d="compiled"]')!;
+				const made = span(t, 0.1, 0.8);
+				compiled.querySelectorAll<HTMLElement>('[data-d-token]').forEach(token => {
+					token.style.transform = `translateY(${made * 150}px) scaleX(${1 - made * 0.5})`;
+					token.style.opacity = String(1 - made);
+				});
+				compiled.querySelector<HTMLElement>('[data-d-box]')!.style.opacity = String(1 - span(t, 0.9, 1.5) * 0.8);
+				compiled.querySelector<HTMLElement>('[data-d-artifact]')!.style.opacity = String(made);
+				// Every run executes the saved machine code from its first line.
+				compiled.querySelectorAll<HTMLElement>('[data-d-line]').forEach((block, i) => {
+					block.classList.toggle('hot', run > 0 && !finished && i === line);
+				});
+				const compiles = t >= 0.8 ? 1 : 0;
+				compiled.querySelector('[data-d-marks]')!.innerHTML = '<i></i>'.repeat(compiles);
+				compiled.querySelector('[data-d-count]')!.textContent = String(compiles);
+
+				const interpreted = root.querySelector<HTMLElement>('[data-d="interpreted"]')!;
+				interpreted.querySelectorAll<HTMLElement>('[data-d-token]').forEach((token, i) => {
+					const active = run > 0 && !finished && i === line;
+					token.style.transform = active ? `translateY(${ease(step) * 190}px)` : 'none';
+					token.style.opacity = active ? String(1 - step * 0.8) : '1';
+				});
+				interpreted.querySelector<HTMLElement>('[data-d-box]')!.classList.toggle('hot', run > 0 && !finished && step > 0.45);
+				const passes = run === 0 ? 0 : finished ? 12 : (run - 1) * 3 + line + (step > 0.6 ? 1 : 0);
+				interpreted.querySelector('[data-d-marks]')!.innerHTML = '<i></i>'.repeat(passes);
+				interpreted.querySelector('[data-d-count]')!.textContent = String(passes);
+
+				const big = span(t, 8.8, 9.2);
+				root.querySelectorAll<HTMLElement>('[data-d-count]').forEach(count => { count.style.transform = `scale(${1 + big * 0.6})`; });
+				root.style.opacity = String(endCard(t));
+			}
+
+			const DRAW = { A: drawA, B: drawB, C: drawC, D: drawD };
+			function show() {
+				stage.querySelectorAll<HTMLElement>('[data-variant]').forEach(el => { el.hidden = el.dataset.variant !== variant; });
+				document.querySelector('[data-label]')!.textContent = `${variant} (${VARIANTS[variant]}) · ${format}`;
+			}
+			function go(step: number) {
+				variant = KEYS[(KEYS.indexOf(variant) + step + KEYS.length) % KEYS.length];
+				params.set('variant', variant);
+				history.replaceState(null, '', '?' + params);
+				show();
+			}
+			document.querySelector('[data-prev]')!.addEventListener('click', () => go(-1));
+			document.querySelector('[data-next]')!.addEventListener('click', () => go(1));
+			addEventListener('keydown', e => { if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1); });
+			show();
+			const start = performance.now();
+			function frame(now: number) {
+				const t = frozen ?? ((now - start) / 1000) % LOOP;
+				DRAW[variant](t * SPEED);
+				if (frozen === null) requestAnimationFrame(frame);
+			}
+			requestAnimationFrame(frame);
+		</script>
+	</body>
+</html>
+
+<style>
+	:global(body) { margin: 0; background: #d9dde1; }
+	.viewport { display: grid; place-items: center; min-height: calc(100vh - 64px); }
+	.stage {
+		position: relative;
+		overflow: hidden;
+		background: var(--paper);
+		color: var(--ink);
+		font-family: var(--font-ui), var(--font-gothic), sans-serif;
+		zoom: var(--scale, 0.5);
+		box-sizing: border-box;
+		padding: 120px 96px;
+		border-top: 14px solid var(--ink);
+	}
+	.variant { position: absolute; inset: 120px 96px 300px; display: flex; flex-direction: column; justify-content: center; gap: 64px; }
+	.variant[hidden] { display: none; }
+	.who { font-weight: 600; font-size: 44px; }
+	output, b { font-variant-numeric: tabular-nums; }
+
+	/* A */
+	.kicker-free { margin: 0; font-size: 40px; color: var(--muted); }
+	.a-rows { display: grid; gap: 40px; }
+	.a-row { display: grid; grid-template-columns: 150px 1fr 190px; align-items: center; gap: 28px; }
+	.a-row output { text-align: right; font-size: 44px; font-weight: 600; }
+	.a-bar { height: 72px; }
+	.a-bar.r { border: 3px solid var(--ink); box-sizing: border-box; }
+	.a-bar.rust { background: var(--ink); }
+	.hero { margin: 0; font-size: 340px; line-height: 1; font-weight: 600; letter-spacing: -0.03em; transform-origin: left bottom; }
+
+	/* B */
+	.b-lanes { display: grid; gap: 36px; }
+	.b-name { margin: 0 0 14px; font-size: 40px; color: var(--muted); }
+	.b-lane { display: grid; grid-template-columns: 150px 1fr 60px; align-items: center; gap: 24px; margin-top: 10px; }
+	.b-track { height: 48px; background: color-mix(in srgb, var(--ink) 8%, transparent); }
+	.b-track i { display: block; height: 100%; background: var(--ink); }
+	.b-lane:first-of-type .b-track i { background: color-mix(in srgb, var(--muted) 70%, transparent); }
+	.b-lane b { font-size: 44px; color: var(--amber); }
+	.b-scores { display: flex; gap: 72px; font-size: 120px; font-weight: 600; }
+
+	/* C */
+	.c-lane { display: grid; grid-template-columns: 210px 170px 1fr; grid-template-rows: auto auto; align-items: center; gap: 22px 28px; position: relative; }
+	.c-lane .who { grid-row: 1 / 3; align-self: start; font-size: 40px; }
+	.c-code { display: grid; gap: 14px; }
+	.c-code i { display: block; height: 30px; background: color-mix(in srgb, var(--ink) 22%, transparent); }
+	.c-box { border: 3px solid var(--ink); padding: 22px 18px; font-size: 34px; text-align: center; background: var(--paper); }
+	.c-lane[data-c="compiled"] { grid-template-columns: 210px 170px 170px 70px 1fr; }
+	.c-artifact { display: grid; gap: 8px; }
+	.c-artifact i { display: block; height: 30px; background: var(--ink); }
+	.c-cpu { border: 3px solid var(--ink); height: 140px; display: flex; align-items: flex-end; justify-content: flex-end; padding: 12px 16px; font-size: 30px; box-sizing: border-box; }
+	.c-cpu.wide { justify-content: space-between; align-items: center; }
+	.c-box.inner { padding: 18px 14px; }
+	.c-marks { grid-column: 2 / -1; display: flex; gap: 12px; min-height: 30px; }
+	.c-marks :global(i) { width: 30px; height: 30px; background: var(--ink); }
+	.c-runs { margin: 0; font-size: 44px; color: var(--muted); }
+	.c-runs output { color: var(--ink); font-weight: 600; }
+
+	/* D */
+	.d-hook { margin: 40px 0 0; font: 900 64px/1.3 var(--font-mincho); }
+	.d-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 72px; }
+	.d-col { display: flex; flex-direction: column; align-items: stretch; gap: 28px; }
+	.d-col .who { margin: 0; font-size: 44px; }
+	.d-code { display: grid; gap: 14px; }
+	.d-code i { display: block; height: 36px; background: color-mix(in srgb, var(--ink) 22%, transparent); }
+	.d-box { border: 4px solid var(--ink); padding: 26px 0; font-size: 40px; text-align: center; background: var(--paper); transition: background 0.15s, color 0.15s; }
+	.d-box.hot { background: var(--ink); color: var(--paper); }
+	.d-artifact { display: grid; gap: 10px; }
+	.d-artifact i { display: block; height: 36px; background: var(--ink); }
+	.d-artifact i.hot { background: var(--amber); }
+	.d-cpu { border: 4px solid var(--ink); height: 150px; display: flex; align-items: flex-end; justify-content: flex-end; padding: 14px 18px; font-size: 34px; box-sizing: border-box; }
+	.d-cpu.tall { height: 380px; flex-direction: column; justify-content: space-between; align-items: stretch; }
+	.d-cpu.tall span { align-self: flex-end; }
+	.d-marks { display: flex; flex-wrap: wrap; gap: 12px; min-height: 84px; align-content: flex-start; margin-top: auto; }
+	.d-marks :global(i) { width: 36px; height: 36px; background: var(--ink); }
+	.d-count { font-size: 140px; font-weight: 600; line-height: 1; transform-origin: left bottom; }
+	.d-runs { margin: 0; font-size: 44px; color: var(--muted); }
+	.d-runs output { color: var(--ink); font-weight: 600; }
+	[data-variant="D"] { inset: 200px 96px 420px; justify-content: flex-start; gap: 56px; }
+
+	/* End card */
+	.end { position: absolute; left: 96px; right: 96px; bottom: 110px; opacity: 0; }
+	.end-title { margin: 0; font: 900 78px/1.2 var(--font-mincho); }
+	.end-url { margin: 24px 0 0; font-size: 40px; color: var(--muted); border-bottom: 6px solid var(--amber); display: inline-block; padding-bottom: 6px; }
+
+	/* Prototype switcher, deliberately not in the page's style. */
+	.proto-bar {
+		position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%);
+		display: flex; align-items: center; gap: 12px; padding: 6px 12px;
+		background: #111; color: #fff; border-radius: 999px; font: 14px system-ui; box-shadow: 0 4px 16px rgb(0 0 0 / 0.3);
+	}
+	.proto-bar button { background: none; border: 0; color: inherit; font-size: 16px; cursor: pointer; }
+</style>
