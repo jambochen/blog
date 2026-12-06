@@ -1,0 +1,516 @@
+---
+import FigureFrame from './FigureFrame.astro';
+
+interface Props {
+	caption: string;
+}
+
+const { caption } = Astro.props;
+
+const LINES = ['x = 1', 'x = x + 2', 'x = x * 3'];
+const VALUES = [1, 3, 9];
+
+type Op = number | 'compile' | null;
+// One entry per Step, the same count on both sides. The compiled side spends its first step compiling, so its
+// first run ends one step after the interpreted one; both then start the second run together.
+const COMPILED: { run: number; op: Op }[] = [
+	{ run: 1, op: 'compile' },
+	{ run: 1, op: 0 },
+	{ run: 1, op: 1 },
+	{ run: 1, op: 2 },
+	{ run: 2, op: 0 },
+	{ run: 2, op: 1 },
+	{ run: 2, op: 2 },
+];
+const INTERPRETED: { run: number; op: Op }[] = [
+	{ run: 1, op: 0 },
+	{ run: 1, op: 1 },
+	{ run: 1, op: 2 },
+	{ run: 1, op: null },
+	{ run: 2, op: 0 },
+	{ run: 2, op: 1 },
+	{ run: 2, op: 2 },
+];
+
+const sideAt = (events: { run: number; op: Op }[], step: number) => {
+	const done = events.slice(0, step);
+	const last = done.at(-1);
+	const ran = done.filter((event) => typeof event.op === 'number');
+	const lastOp = ran.at(-1)?.op as number | undefined;
+	return {
+		run: last?.run ?? 0,
+		op: last?.op ?? null,
+		x: lastOp === undefined ? '?' : String(VALUES[lastOp]),
+		compiles: done.filter((event) => event.op === 'compile').length,
+		passes: ran.length,
+	};
+};
+
+const STATUS = [
+	'尚未執行。',
+	'第 1 次執行：編譯器把整份 code 譯成機器碼並存下；直譯器處理 x = 1。',
+	'CPU 執行存下的機器碼 x = 1；直譯器處理 x = x + 2。',
+	'CPU 執行 x = x + 2；直譯器處理 x = x * 3，第 1 次執行完成，x = 9。',
+	'CPU 執行 x = x * 3，編譯的一方完成第 1 次執行，x = 9。',
+	'第 2 次執行：編譯的一方不再編譯，直接執行存下的機器碼；直譯器再次處理 x = 1。',
+	'兩方都處理 x = x + 2，直譯器已處理 5 次。',
+	'兩方都完成第 2 次執行，x = 9。編譯 1 次，直譯器處理 6 次。',
+];
+
+const STATES = STATUS.map((status, step) => ({
+	compiled: sideAt(COMPILED, step),
+	interpreted: sideAt(INTERPRETED, step),
+	status,
+}));
+const first = STATES[0];
+
+const ROW_Y = [14, 40, 66];
+const PINS = (from: number, to: number) => Array.from({ length: Math.floor((to - from) / 14) }, (_, i) => from + 8 + i * 14);
+---
+
+<FigureFrame
+	class="exec-modes"
+	label="同一段 code 執行兩次：編譯器只翻譯一次，存下的機器碼可以直接重複執行；直譯器在每次執行時都要再處理每一行。"
+	data-states={JSON.stringify(STATES)}
+>
+	<div class="actions">
+		<button type="button" data-play aria-pressed="false">Play</button>
+		<button type="button" data-step>Step</button>
+		<button type="button" data-reset>Reset</button>
+	</div>
+
+	<div class="panel" data-side="compiled">
+		<div class="head">
+			<span class="name">Compiled</span>
+			<span class="run">run <output data-out="run">{first.compiled.run}</output></span>
+		</div>
+		<svg viewBox="0 0 360 108" aria-hidden="true">
+			<path class="wire" d="M88 50H112M176 50H196M232 50H252" />
+			{
+				LINES.map((line, i) => (
+					<g class="line" data-line={i}>
+						<rect x="4" y={ROW_Y[i]} width="84" height="20" />
+						<text x="10" y={ROW_Y[i] + 14}>
+							{line}
+						</text>
+					</g>
+				))
+			}
+			<g class="box compiler" data-compiler>
+				<rect x="112" y="20" width="64" height="60" />
+				<text x="144" y="54" text-anchor="middle">
+					compile
+				</text>
+			</g>
+			<rect class="slot" x="196" y="14" width="36" height="72" />
+			{ROW_Y.map((y, i) => <rect class="artifact" data-artifact={i} x="196" y={y} width="36" height="20" />)}
+			<g class="cpu">
+				<rect x="252" y="14" width="104" height="72" />
+				{PINS(252, 356).map((x) => <path d={`M${x} 10V14M${x} 86V90`} />)}
+				<text class="tag" x="348" y="30" text-anchor="end">CPU</text>
+			</g>
+			<rect class="out-slot" data-out-slot x="270" y="48" width="20" height="20" />
+			<text class="x" x="348" y="64" text-anchor="end" data-out="x">x = {first.compiled.x}</text>
+			<g class="marks" data-marks>
+				{[0].map((i) => <rect x={112 + i * 11} y="98" width="7" height="7" />)}
+			</g>
+			<g data-packets />
+		</svg>
+	</div>
+
+	<div class="panel" data-side="interpreted">
+		<div class="head">
+			<span class="name">Interpreted</span>
+			<span class="run">run <output data-out="run">{first.interpreted.run}</output></span>
+		</div>
+		<svg viewBox="0 0 360 108" aria-hidden="true">
+			<path class="wire" d="M88 50H124M196 50H292" />
+			{
+				LINES.map((line, i) => (
+					<g class="line" data-line={i}>
+						<rect x="4" y={ROW_Y[i]} width="84" height="20" />
+						<text x="10" y={ROW_Y[i] + 14}>
+							{line}
+						</text>
+					</g>
+				))
+			}
+			<g class="cpu">
+				<rect x="112" y="14" width="244" height="72" />
+				{PINS(112, 356).map((x) => <path d={`M${x} 10V14M${x} 86V90`} />)}
+				<text class="tag" x="348" y="30" text-anchor="end">CPU</text>
+			</g>
+			<g class="box interpreter" data-interpreter>
+				<rect x="124" y="24" width="72" height="52" />
+				<text x="160" y="54" text-anchor="middle">
+					interpret
+				</text>
+			</g>
+			<rect class="out-slot" data-out-slot x="270" y="48" width="20" height="20" />
+			<text class="x" x="348" y="64" text-anchor="end" data-out="x">x = {first.interpreted.x}</text>
+			<g class="marks" data-marks>
+				{[0, 1, 2, 3, 4, 5].map((i) => <rect x={124 + i * 11} y="98" width="7" height="7" />)}
+			</g>
+			<g data-packets />
+		</svg>
+	</div>
+
+	<p class="result">
+		<span>compile <strong data-out="compiles">{first.compiled.compiles}</strong></span>
+		<span>interpret <strong data-out="passes">{first.interpreted.passes}</strong></span>
+	</p>
+	<p class="sr-only" aria-live="polite" data-status></p>
+	<figcaption>{caption}</figcaption>
+</FigureFrame>
+
+<style>
+	.exec-modes {
+		max-width: 30rem;
+		margin-inline: auto;
+	}
+	.panel {
+		margin-top: 1rem;
+	}
+	.panel + .panel {
+		margin-top: 1.25rem;
+		padding-top: 1rem;
+		border-top: 1px solid var(--rule);
+	}
+	.head {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		margin-bottom: 0.35rem;
+	}
+	.run {
+		color: var(--muted);
+	}
+	svg {
+		display: block;
+		width: 100%;
+		height: auto;
+		overflow: visible;
+	}
+	svg text {
+		fill: var(--ink);
+		font-family: var(--font-code), monospace;
+		font-size: 12px;
+	}
+	.wire {
+		fill: none;
+		stroke: var(--rule);
+	}
+	.line rect {
+		fill: var(--surface);
+		stroke: none;
+		transition: fill 0.2s;
+	}
+	.line[data-current] rect {
+		fill: var(--tint-accent-strong);
+		stroke: var(--accent);
+	}
+	.box rect {
+		fill: var(--paper);
+		stroke: var(--ink);
+		transition:
+			opacity 0.3s,
+			stroke 0.3s;
+	}
+	.box text,
+	.tag {
+		font-family: var(--font-ui), sans-serif;
+		font-size: 13px;
+		font-weight: 600;
+	}
+	.box,
+	.box text {
+		transition: opacity 0.3s;
+	}
+	.tag {
+		fill: var(--muted);
+	}
+	.compiler[data-active] rect {
+		fill: var(--tint-accent-strong);
+		stroke: var(--accent);
+	}
+	/* Once the machine code is saved, the compiler has nothing left to do until the code changes. */
+	.compiler[data-idle] {
+		opacity: 0.35;
+	}
+	.compiler[data-idle] rect {
+		stroke-dasharray: 3 3;
+	}
+	.interpreter[data-active] rect {
+		fill: var(--tint-accent-strong);
+		stroke: var(--accent);
+	}
+	.slot {
+		fill: none;
+		stroke: var(--rule);
+		stroke-dasharray: 3 3;
+	}
+	.artifact {
+		fill: var(--ink);
+		opacity: 0;
+		transition:
+			opacity 0.3s,
+			fill 0.2s;
+	}
+	.artifact[data-saved] {
+		opacity: 1;
+	}
+	.artifact[data-current] {
+		fill: var(--accent);
+	}
+	.cpu rect {
+		fill: none;
+		stroke: var(--ink);
+	}
+	.cpu path {
+		stroke: var(--ink);
+	}
+	.out-slot {
+		fill: none;
+	}
+	.x {
+		font-size: 15px;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+	}
+	.marks rect {
+		fill: var(--ink);
+		opacity: 0;
+		transition: opacity 0.2s;
+	}
+	.marks rect[data-on] {
+		opacity: 1;
+	}
+	.result {
+		display: flex;
+		gap: 2rem;
+		align-items: baseline;
+		margin: 1rem 0 0;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--rule);
+		color: var(--muted);
+	}
+	.result strong {
+		display: inline-block;
+		min-width: 1.5ch;
+		margin-left: 0.35rem;
+		text-align: right;
+	}
+	figcaption {
+		margin-top: 0.75rem;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.exec-modes * {
+			transition: none !important;
+		}
+	}
+</style>
+
+<script>
+	type Side = { run: number; op: number | 'compile' | null; x: string; compiles: number; passes: number };
+	type State = { compiled: Side; interpreted: Side; status: string };
+
+	const STEP_MS = 1300;
+	const FLY_MS = 420;
+
+	function setupExecutionModes() {
+		for (const figure of document.querySelectorAll<HTMLElement>('.exec-modes')) {
+			if (figure.dataset.ready) continue;
+			figure.dataset.ready = 'true';
+
+			const states: State[] = JSON.parse(figure.dataset.states ?? '[]');
+			const last = states.length - 1;
+			const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+			// The `!` are safe: the markup above holds every element asked for here.
+			const play = figure.querySelector<HTMLButtonElement>('[data-play]')!;
+			const stepButton = figure.querySelector<HTMLButtonElement>('[data-step]')!;
+			const status = figure.querySelector<HTMLElement>('[data-status]')!;
+			const panels = (['compiled', 'interpreted'] as const).map((side) => {
+				const panel = figure.querySelector<HTMLElement>(`[data-side="${side}"]`)!;
+				return {
+					side,
+					svg: panel.querySelector<SVGSVGElement>('svg')!,
+					packets: panel.querySelector<SVGGElement>('[data-packets]')!,
+					lines: [...panel.querySelectorAll<SVGGElement>('[data-line]')],
+					artifacts: [...panel.querySelectorAll<SVGRectElement>('[data-artifact]')],
+					marks: [...panel.querySelectorAll<SVGRectElement>('[data-marks] rect')],
+					box: panel.querySelector<SVGGElement>('[data-compiler], [data-interpreter]')!,
+					outSlot: panel.querySelector<SVGGraphicsElement>('[data-out-slot]')!,
+					run: panel.querySelector<HTMLElement>('[data-out="run"]')!,
+					x: panel.querySelector<SVGTextElement>('[data-out="x"]')!,
+				};
+			});
+			const compiles = figure.querySelector<HTMLElement>('[data-out="compiles"]')!;
+			const passes = figure.querySelector<HTMLElement>('[data-out="passes"]')!;
+
+			let step = 0;
+			let playing = false;
+			let visible = false;
+			let timer = 0;
+			let flights: Animation[] = [];
+			let landing = 0;
+
+			const render = (index: number) => {
+				const state = states[index];
+				for (const panel of panels) {
+					const side = state[panel.side];
+					panel.run.textContent = String(side.run);
+					panel.x.textContent = `x = ${side.x}`;
+					panel.lines.forEach((line, i) => line.toggleAttribute('data-current', panel.side === 'interpreted' ? side.op === i : side.op === 'compile'));
+					panel.artifacts.forEach((block, i) => {
+						block.toggleAttribute('data-saved', side.compiles > 0);
+						block.toggleAttribute('data-current', side.op === i);
+					});
+					const count = panel.side === 'compiled' ? side.compiles : side.passes;
+					panel.marks.forEach((mark, i) => mark.toggleAttribute('data-on', i < count));
+					panel.box.toggleAttribute('data-active', panel.side === 'compiled' ? side.op === 'compile' : typeof side.op === 'number');
+					if (panel.side === 'compiled') panel.box.toggleAttribute('data-idle', side.compiles > 0 && side.op !== 'compile');
+				}
+				compiles.textContent = String(state.compiled.compiles);
+				passes.textContent = String(state.interpreted.passes);
+				stepButton.disabled = index === last;
+			};
+
+			// A square that leaves one shape and lands on another, so the reader sees what feeds what.
+			const fly = (packets: SVGGElement, from: SVGGraphicsElement, to: SVGGraphicsElement, delay: number) => {
+				const a = from.getBBox();
+				const b = to.getBBox();
+				const size = 10;
+				const dot = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+				// Made at run time, so the scoped styles do not reach it.
+				dot.style.fill = 'var(--accent)';
+				dot.setAttribute('width', String(size));
+				dot.setAttribute('height', String(size));
+				packets.append(dot);
+				const start = `translate(${a.x + a.width / 2 - size / 2}px, ${a.y + a.height / 2 - size / 2}px)`;
+				const end = `translate(${b.x + b.width / 2 - size / 2}px, ${b.y + b.height / 2 - size / 2}px)`;
+				const flight = dot.animate(
+					[
+						{ transform: start, opacity: 0 },
+						{ transform: start, opacity: 1, offset: 0.1 },
+						{ transform: end, opacity: 1, offset: 0.9 },
+						{ transform: end, opacity: 0 },
+					],
+					{ duration: FLY_MS, delay, easing: 'cubic-bezier(0.65, 0, 0.35, 1)', fill: 'both' },
+				);
+				flight.finished.then(() => dot.remove(), () => dot.remove());
+				flights.push(flight);
+			};
+
+			const settle = () => {
+				for (const flight of flights) flight.cancel();
+				flights = [];
+				clearTimeout(landing);
+			};
+
+			const go = (index: number, announce: boolean) => {
+				settle();
+				const from = step;
+				step = index;
+				if (announce) status.textContent = states[index].status;
+				if (index !== from + 1 || reduced.matches) return render(index);
+
+				// The new state lands when its packets arrive, so the readout never runs ahead of the motion.
+				const after = states[index];
+				const travel = (panel: (typeof panels)[number]) => {
+					const op = after[panel.side].op;
+					if (op === 'compile') {
+						panel.lines.forEach((line, i) => fly(panel.packets, line, panel.box, i * 60));
+						panel.artifacts.forEach((block, i) => fly(panel.packets, panel.box, block, FLY_MS + i * 60));
+						return FLY_MS * 2 + 120;
+					}
+					if (typeof op !== 'number') return 0;
+					if (panel.side === 'compiled') {
+						fly(panel.packets, panel.artifacts[op], panel.outSlot, 0);
+						return FLY_MS;
+					}
+					fly(panel.packets, panel.lines[op], panel.box, 0);
+					fly(panel.packets, panel.box, panel.outSlot, FLY_MS - 60);
+					return FLY_MS * 2 - 60;
+				};
+				// Lines and boxes light up at once, so the reader sees which shape is working while packets travel.
+				for (const panel of panels) {
+					const op = after[panel.side].op;
+					panel.lines.forEach((line, i) => line.toggleAttribute('data-current', panel.side === 'interpreted' ? op === i : op === 'compile'));
+					panel.box.toggleAttribute('data-active', panel.side === 'compiled' ? op === 'compile' : typeof op === 'number');
+					if (panel.side === 'compiled') panel.box.toggleAttribute('data-idle', after.compiled.compiles > 0 && op !== 'compile');
+				}
+				const wait = Math.max(...panels.map(travel));
+				landing = window.setTimeout(() => render(index), wait);
+			};
+
+			const stopTimer = () => {
+				clearTimeout(timer);
+				timer = 0;
+			};
+			const schedule = () => {
+				stopTimer();
+				if (!playing || !visible || document.hidden) return;
+				timer = window.setTimeout(() => {
+					if (step >= last) return setPlaying(false);
+					go(step + 1, false);
+					if (step >= last) {
+						status.textContent = states[last].status;
+						return setPlaying(false);
+					}
+					schedule();
+				}, STEP_MS);
+			};
+			const setPlaying = (on: boolean) => {
+				playing = on;
+				play.setAttribute('aria-pressed', String(on));
+				play.textContent = on ? 'Pause' : 'Play';
+				schedule();
+			};
+
+			play.addEventListener('click', () => {
+				if (playing) return setPlaying(false);
+				if (step >= last) go(0, false);
+				go(step + 1, false);
+				setPlaying(true);
+			});
+			stepButton.addEventListener('click', () => {
+				setPlaying(false);
+				if (step < last) go(step + 1, true);
+			});
+			figure.querySelector('[data-reset]')!.addEventListener('click', () => {
+				setPlaying(false);
+				go(reduced.matches ? last : 0, true);
+			});
+
+			const observer = new IntersectionObserver((entries) => {
+				visible = entries[0].isIntersecting;
+				schedule();
+			});
+			observer.observe(figure);
+			const onVisibility = () => schedule();
+			const onMotion = () => {
+				setPlaying(false);
+				go(reduced.matches ? last : 0, false);
+			};
+			document.addEventListener('visibilitychange', onVisibility);
+			reduced.addEventListener('change', onMotion);
+			document.addEventListener(
+				'astro:before-swap',
+				() => {
+					stopTimer();
+					settle();
+					observer.disconnect();
+					document.removeEventListener('visibilitychange', onVisibility);
+					reduced.removeEventListener('change', onMotion);
+				},
+				{ once: true },
+			);
+
+			// Without motion there is nothing to watch, so the figure opens on its conclusion.
+			go(reduced.matches ? last : 0, false);
+		}
+	}
+
+	setupExecutionModes();
+	document.addEventListener('astro:page-load', setupExecutionModes);
+</script>

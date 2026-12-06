@@ -282,7 +282,7 @@ kbd {
 }
 
 .prose figcaption {
-	text-align: center;
+	text-align: left;
 }
 
 .prose table {
