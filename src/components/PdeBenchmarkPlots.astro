@@ -1,0 +1,48 @@
+---
+import measurements from '../assets/scientific-rust/pde.json';
+const plots = measurements.map(group => {
+  const rows = group.series.map(series => {
+    const values = series.seconds;
+    const mean = values.reduce((total, value) => total + value, 0) / values.length;
+    const sd = Math.sqrt(values.reduce((total, value) => total + (value - mean) ** 2, 0) / (values.length - 1));
+    return { label: series.label, mean, sd };
+  });
+  // Each panel starts at zero; rounded limits keep its scale explicit.
+  const limit = group.grid === 256 ? 0.8 : 20;
+  return { grid: group.grid, rows, limit };
+});
+---
+<figure class="pde" id="pde-results" aria-label="反應擴散方程耗時比較">
+  <div class="plots">
+    {plots.map(plot => <section aria-label={`${plot.grid} × ${plot.grid} 網格`}>
+      <h4>{plot.grid}² 網格<small>秒</small></h4>
+      {plot.rows.map(row => <div class="row">
+        <div class="label"><span>{row.label}</span><b>{row.mean.toFixed(3)} ± {row.sd.toFixed(3)}</b></div>
+        <div class="track" aria-hidden="true">
+          <i style={{ width: `${100 * row.mean / plot.limit}%` }}></i>
+          <span class="error" style={{ left: `${100 * (row.mean - row.sd) / plot.limit}%`, width: `${200 * row.sd / plot.limit}%` }}></span>
+        </div>
+      </div>)}
+      <div class="scale" aria-hidden="true"><span>0</span><span>{plot.limit} 秒</span></div>
+    </section>)}
+  </div>
+  <figcaption>橫條表示耗時平均值，誤差線表示平均值 ± 一個樣本標準差，越短越快。256² 測量七次，1024² 測量三次；兩圖使用不同刻度，均從零開始。各語言沿用依耗時中位數選出的最快設定。耗時包含建立矩陣、分解與 200 步求解，不含啟動、暖機與結果驗證。</figcaption>
+</figure>
+<style>
+  .pde { margin-inline: 0; }
+  .plots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+  section { border-top: 1px solid var(--ink); }
+  h4, .label, .scale { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+  h4 { margin: .7rem 0 1rem; font: 700 1rem var(--font-gothic); }
+  small, figcaption, .scale { color: var(--muted); }
+  .row { margin: .8rem 0; font: 500 .9rem var(--font-gothic); }
+  b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .label { flex-wrap: wrap; }
+  .track { position: relative; height: .5rem; background: color-mix(in srgb, var(--ink) 12%, transparent); margin-top: .3rem; }
+  .error { position: absolute; top: 0; height: 100%; border-inline: 1px solid var(--ink); box-sizing: border-box; }
+  .error::before { content: ''; display: block; height: 2px; margin-top: 3px; background: var(--ink); }
+  i { display: block; height: 100%; background: color-mix(in srgb, var(--muted) 65%, transparent); }
+  .scale { font-size: .75rem; font-variant-numeric: tabular-nums; }
+  figcaption { font-size: .8rem; margin-top: .65rem; }
+  @media (max-width: 42rem) { .plots { grid-template-columns: 1fr; } }
+</style>

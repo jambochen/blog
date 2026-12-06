@@ -6,6 +6,7 @@ tags: [Rust, Python, NumPy, R, 科學計算]
 ---
 
 import BenchmarkPlots from '../../components/BenchmarkPlots.astro';
+import PdeBenchmarkPlots from '../../components/PdeBenchmarkPlots.astro';
 import ScientificFlow from '../../components/ScientificFlow.astro';
 import ParallelWork from "../../components/ParallelWork.astro";
 
@@ -49,9 +50,11 @@ MUL r0, r0, b    ; r0 = r0 * b
 
 ### 把整組資料交給編譯好的核心
 
-R 與 Python 可以把繁重的計算交給底層以 C、C++ 或 Fortran 等語言編寫、預先編譯好的核心執行。因此，即使逐項執行 R 或 Python code 的開銷較大，處理大量資料時仍能有很好的效能，這也是它們廣泛用於資料分析的原因之一。
+R 與 Python 可以把繁重的計算交給底層以 C、C++ 或 Fortran 等語言編寫、預先編譯好的核心執行。
 
 例如 R 的 `x + y` 會把整組數值向量交給預先編譯的加法函數，由函數內部的迴圈完成逐項運算，減少每一項操作反覆經過直譯器的開銷。這種寫法稱為向量化，Python 的 NumPy 數值陣列函式庫也提供類似操作，改寫方法與適用限制見[[高效計算#向量化]]。
+
+R 與 Python 的效能也取決於計算如何交給底層執行。逐項更新資料時，直譯器的開銷容易累積；改用陣列操作雖可減少這部分開銷，多次操作仍可能反覆走訪資料並產生中間陣列。如果能將主要工作集中交給成熟的底層函式庫，R 與 Python 本身所占的耗時便可能很小，此時改用 Rust 是否更快，主要取決於算法、資料處理方式與求解器的實作。
 
 ## 不同計算任務下的表現
 
@@ -112,6 +115,25 @@ $$
 | 後驗標準差 | 四版估計 0.2778 至 0.2801，解析值 0.2791 |
 
 <BenchmarkPlots method="Gibbs" />
+
+### 稀疏矩陣
+
+實驗使用二維反應擴散方程。設 $u(x,y,t)$ 為位置 $(x,y)$ 在時間 $t$ 的數值，擴散項使相鄰位置的數值趨於接近，反應項使數值隨時間衰減：
+
+$$
+\frac{\partial u}{\partial t}
+=0.1\left(\frac{\partial^2 u}{\partial x^2}+\frac{\partial^2 u}{\partial y^2}\right)-2u.
+$$
+
+將空間切成網格後，每個位置只與相鄰位置相連，每個時間步都需要求解一組稀疏線性方程，也就是係數矩陣大部分元素為零的方程組。這次使用固定係數，先分解一次矩陣，再重用分解結果完成 200 個時間步。
+
+<PdeBenchmarkPlots />
+
+這個實驗中，Rust 在 256² 網格比 R 慢，1024² 時兩者則相近。前面的 γ-SUP 有多次陣列操作，除了呼叫底層函數，也會反覆走訪資料並產生中間陣列，Rust 合併部分操作後便能減少這些工作；手寫 Gibbs 則有大量反覆更新，直接編譯這些操作也有優勢。
+
+這次主要的時間花在稀疏矩陣的分解與求解，每次呼叫底層函數後都有較大的計算量，R 與 Python 本身的開銷占比較小。此時比較的是 faer 與 R、Python 所呼叫的底層求解器，這些計算核心通常由 C、C++ 或 Fortran 編寫，也已編譯成機器碼。
+
+R 與 Python 在科學計算領域累積多年，許多套件與底層函式庫已有較完整的算法選擇，也針對不同問題做過最佳化。Rust 的科學計算生態較新，部分領域的算法與實作仍在發展，因此換成 Rust，也未必比直接使用現有的 R 或 Python 套件更快。
 
 ## 為什麼是 Rust
 
