@@ -1,0 +1,80 @@
+[
+  {
+    "grid": 256,
+    "source": "src/assets/scientific-rust/pde-results-4core.csv",
+    "series": [
+      {
+        "label": "R／CHOLMOD",
+        "method": "chol_simp",
+        "seconds": [
+          0.489,
+          0.495,
+          0.492,
+          0.498,
+          0.491,
+          0.491,
+          0.505
+        ]
+      },
+      {
+        "label": "Python／SuperLU",
+        "method": "lu_mmd",
+        "seconds": [
+          0.670916903,
+          0.6770888340000001,
+          0.6784572209999999,
+          0.676320349,
+          0.681237229,
+          0.675111563,
+          0.67616995
+        ]
+      },
+      {
+        "label": "Rust／faer",
+        "method": "chol_simp",
+        "seconds": [
+          0.596356366,
+          0.5976835620000001,
+          0.594147725,
+          0.611195655,
+          0.608939266,
+          0.609957679,
+          0.621962723
+        ]
+      }
+    ]
+  },
+  {
+    "grid": 1024,
+    "source": "src/assets/scientific-rust/pde-scale-results.csv",
+    "series": [
+      {
+        "label": "R／CHOLMOD",
+        "method": "chol_super",
+        "seconds": [
+          15.525,
+          15.242,
+          15.523
+        ]
+      },
+      {
+        "label": "Python／SuperLU",
+        "method": "lu_mmd",
+        "seconds": [
+          16.590061052,
+          16.519300169,
+          16.566337433
+        ]
+      },
+      {
+        "label": "Rust／faer",
+        "method": "chol_super",
+        "seconds": [
+          15.19794298,
+          15.171039293000002,
+          15.332535527
+        ]
+      }
+    ]
+  }
+]
