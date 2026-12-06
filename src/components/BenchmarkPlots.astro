@@ -7,9 +7,9 @@ interface Props { method: '接受－拒絕' | 'Gibbs' | 'γ-SUP' }
 const { method } = Astro.props;
 const isGamma = method === 'γ-SUP';
 const data = isGamma ? gamma.filter(run => run.n === 12800).map(run => ({...run, name: run.implementation})) : method === '接受－拒絕' ? rejection.filter(run => run.d === 3 && run.mode === 'full').map(run => ({name: run.language, seconds: run.seconds, peak_rss_mib: run.rss_kib / 1024})) : [...runs, ...jags];
-const labels = isGamma ? [['r', 'R'], ['numpy', 'NumPy'], ['rust-native', 'Rust 本機版']] : method === '接受－拒絕'
-  ? [['R', 'R（colSums）'], ['Python', 'NumPy'], ['Rust', 'Rust（手寫迴圈）']]
-  : [['gibbs-r', 'R 手寫 Gibbs'], ['gibbs-jags', 'R／JAGS'], ['gibbs-numpy', 'Python／NumPy 手寫 Gibbs'], ['gibbs-std', 'Rust 手寫 Gibbs']];
+const labels = isGamma ? [['r', 'R（OpenBLAS）'], ['numpy', 'Python（NumPy）'], ['rust-native', 'Rust（faer）']] : method === '接受－拒絕'
+  ? [['R', 'R（colSums）'], ['Python', 'Python（NumPy）'], ['Rust', 'Rust（手寫迴圈）']]
+  : [['gibbs-r', 'R（手寫）'], ['gibbs-jags', 'R（JAGS）'], ['gibbs-numpy', 'Python（NumPy 手寫）'], ['gibbs-std', 'Rust（手寫）']];
 const metrics = [
   { key: 'seconds', title: isGamma ? '擬合耗時' : method === '接受－拒絕' ? '篩選耗時' : '取樣耗時', unit: isGamma ? '秒' : 'ms', scale: isGamma ? 1 : 1000 },
   { key: 'peak_rss_mib', title: '峰值記憶體', unit: 'MiB', scale: 1 },
@@ -36,7 +36,7 @@ const metrics = [
     })}
   </div>
   <figcaption>橫條表示三次獨立量測的平均值，誤差線表示平均值 ± 一個樣本標準差。{isGamma ? '擬合耗時不含資料生成與讀寫，峰值 RSS 包含語言環境與函式庫。' : method === '接受－拒絕' ? '篩選耗時不含產生或讀取候選點，峰值 RSS 包含語言環境、輸入與運算所需的記憶體。'
-    : 'JAGS 的耗時包含建立模型與取樣。R 與 NumPy 各用四個子程序，RSS 加總時會重複計入共享頁面。Rust 用四個執行緒，每條鏈各用一個 StdRng。'}</figcaption>
+    : 'JAGS 的耗時包含建立模型與取樣。R 與 Python 各用四個子程序，RSS 加總時會重複計入共享頁面。Rust 用四個執行緒，每條鏈各用一個 StdRng。'}</figcaption>
 </figure>
 <style>
   .sampling { margin-inline: 0; }
@@ -46,7 +46,8 @@ const metrics = [
   h4 { margin:.7rem 0 1rem; font:700 1rem var(--font-gothic); }
   small, figcaption { color:var(--muted); }
   .row { margin:.8rem 0; font:500 .9rem var(--font-gothic); }
-  b { font-variant-numeric:tabular-nums; }
+  .label { flex-wrap:wrap; }
+  b { font-variant-numeric:tabular-nums; white-space:nowrap; }
   .error { position:absolute; top:0; height:100%; border-inline:1px solid var(--ink); box-sizing:border-box; }
   .error::before { content:''; display:block; height:2px; margin-top:3px; background:var(--ink); }
   .track { position:relative; height:.5rem; background:color-mix(in srgb,var(--ink) 12%,transparent); margin-top:.3rem; }
