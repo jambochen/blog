@@ -92,6 +92,12 @@ const { title, description, card = routes.siteCard, type = 'website' } = Astro.p
 <meta property="og:title" content={title} />
 <meta property="og:description" content={description} />
 <meta property="og:image" content={new URL(card, Astro.site)} />
+<!-- The size `shareCard.ts` draws; without it some sites show the small preview on the first fetch. -->
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content={title} />
+<meta property="og:site_name" content={SITE_TITLE} />
+<meta property="og:locale" content="zh_TW" />
 
 <!-- Twitter -->
 <meta name="twitter:card" content="summary_large_image" />
