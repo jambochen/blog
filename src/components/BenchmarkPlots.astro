@@ -1,4 +1,6 @@
 ---
+import FigureFrame from './FigureFrame.astro';
+import BarRows from './BarRows.astro';
 import runs from '../assets/scientific-rust/parallel-sampling.json';
 import jags from '../assets/scientific-rust/parallel-jags.json';
 import gamma from '../assets/scientific-rust/gamma.json';
@@ -7,52 +9,41 @@ interface Props { method: '接受－拒絕' | 'Gibbs' | 'γ-SUP' }
 const { method } = Astro.props;
 const isGamma = method === 'γ-SUP';
 const data = isGamma ? gamma.filter(run => run.n === 12800).map(run => ({...run, name: run.implementation})) : method === '接受－拒絕' ? rejection.filter(run => run.d === 3 && run.mode === 'full').map(run => ({name: run.language, seconds: run.seconds, peak_rss_mib: run.rss_kib / 1024})) : [...runs, ...jags];
-const labels = isGamma ? [['r', 'R（OpenBLAS）'], ['numpy', 'Python（NumPy）'], ['rust-native', 'Rust（faer）']] : method === '接受－拒絕'
-  ? [['R', 'R（colSums）'], ['Python', 'Python（NumPy）'], ['Rust', 'Rust（手寫迴圈）']]
-  : [['gibbs-r', 'R（手寫）'], ['gibbs-jags', 'R（JAGS）'], ['gibbs-numpy', 'Python（NumPy 手寫）'], ['gibbs-std', 'Rust（手寫）']];
+const labels = isGamma ? [['r', 'R'], ['numpy', 'NumPy'], ['rust-native', 'Rust']] : method === '接受－拒絕'
+  ? [['R', 'R'], ['Python', 'NumPy'], ['Rust', 'Rust']]
+  : [['gibbs-r', 'R'], ['gibbs-jags', 'JAGS'], ['gibbs-numpy', 'NumPy'], ['gibbs-std', 'Rust']];
 const metrics = [
-  { key: 'seconds', title: isGamma ? '擬合耗時' : method === '接受－拒絕' ? '篩選耗時' : '取樣耗時', unit: isGamma ? '秒' : 'ms', scale: isGamma ? 1 : 1000 },
-  { key: 'peak_rss_mib', title: '峰值記憶體', unit: 'MiB', scale: 1 },
+  { key: 'seconds', title: '耗時', unit: isGamma ? '秒' : 'ms', scale: isGamma ? 1 : 1000, decimals: isGamma ? 3 : 2 },
+  { key: 'peak_rss_mib', title: '記憶體', unit: 'MiB', scale: 1, decimals: 2 },
 ] as const;
+const panels = metrics.map(metric => {
+  const rows = labels.map(([name, label]) => {
+    const values = data.filter(run => run.name === name).map(run => run[metric.key] * metric.scale);
+    if (values.length !== 3) throw new Error('預期三次量測：' + name);
+    const mean = values.reduce((total, v) => total + v, 0) / values.length;
+    const sd = Math.sqrt(values.reduce((total, v) => total + (v - mean) ** 2, 0) / (values.length - 1));
+    return { name, label, mean, sd };
+  });
+  return { title: metric.title, unit: metric.unit, decimals: metric.decimals, rows };
+});
+// The ratio of mean times between the R and Rust rows; every method here has one of each.
+const ratioNames = isGamma ? ['r', 'rust-native'] : method === '接受－拒絕' ? ['R', 'Rust'] : ['gibbs-r', 'gibbs-std'];
+const [slow, fast] = ratioNames.map(name => panels[0].rows.find(row => row.name === name)!.mean);
+const ratio = slow / fast;
+const ratioLabel = 'R ÷ Rust';
 ---
-<figure class="sampling" aria-label={method + ' 耗時與峰值 RSS'}>
+<FigureFrame class="sampling" label={method + ' 耗時與峰值 RSS'}>
   <div class="plots">
-    {metrics.map(metric => {
-      const rows = labels.map(([name, label]) => {
-        const values = data.filter(run => run.name === name).map(run => run[metric.key] * metric.scale);
-        if (values.length !== 3) throw new Error('預期三次量測：' + name);
-        const mean = values.reduce((total, v) => total + v, 0) / values.length;
-        const sd = Math.sqrt(values.reduce((total, v) => total + (v - mean) ** 2, 0) / (values.length - 1));
-        return { label, mean, sd };
-      });
-      const max = Math.max(...rows.map(row => row.mean + row.sd));
-      return <section>
-        <h4>{metric.title}<small>{metric.unit}</small></h4>
-        {rows.map(row => <div class="row">
-          <div class="label"><span>{row.label}</span><b>{row.mean.toFixed(isGamma && metric.key === 'seconds' ? 3 : 2)} ± {row.sd.toFixed(isGamma && metric.key === 'seconds' ? 3 : 2)}</b></div>
-          <div class="track" aria-hidden="true"><i style={{width: (100 * row.mean / max) + '%'}}></i><span class="error" style={{ left: (100 * (row.mean - row.sd) / max) + '%', width: (200 * row.sd / max) + '%' }}></span></div>
-        </div>)}
-      </section>;
-    })}
+    {panels.map(panel => <BarRows {...panel} />)}
   </div>
-  <figcaption>橫條表示三次獨立量測的平均值，誤差線表示平均值 ± 一個樣本標準差。{isGamma ? '擬合耗時不含資料生成與讀寫，峰值 RSS 包含語言環境與函式庫。' : method === '接受－拒絕' ? '篩選耗時不含產生或讀取候選點，峰值 RSS 包含語言環境、輸入與運算所需的記憶體。'
-    : 'JAGS 的耗時包含建立模型與取樣。R 與 Python 各用四個子程序，RSS 加總時會重複計入共享頁面。Rust 用四個執行緒，每條鏈各用一個 StdRng。'}</figcaption>
-</figure>
+  {ratio && <p class="verdict"><strong>{ratio.toFixed(ratio < 10 ? 1 : 0)}×</strong> <span>{ratioLabel}</span></p>}
+  <figcaption>橫條為三次量測平均，誤差線為 ± 1 個樣本標準差，越短越快。{isGamma ? '耗時不含資料生成與讀寫；RSS 含語言環境與函式庫。' : method === '接受－拒絕' ? '篩選耗時不含產生或讀取候選點，峰值 RSS 包含語言環境、輸入與運算所需的記憶體。'
+    : 'JAGS 耗時含建模。R、JAGS、Python 各用四個子程序，RSS 為加總，共享頁面重複計入；Rust 用四個執行緒，各鏈一個 StdRng。'}</figcaption>
+</FigureFrame>
 <style>
-  .sampling { margin-inline: 0; }
-  .plots { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1.25rem; }
-  section { border-top: 1px solid var(--ink); }
-  h4,.label { display:flex; justify-content:space-between; align-items:baseline; gap:.5rem; }
-  h4 { margin:.7rem 0 1rem; font:700 1rem var(--font-gothic); }
-  small, figcaption { color:var(--muted); }
-  .row { margin:.8rem 0; font:500 .9rem var(--font-gothic); }
-  .label { flex-wrap:wrap; }
-  b { font-variant-numeric:tabular-nums; white-space:nowrap; }
-  .error { position:absolute; top:0; height:100%; border-inline:1px solid var(--ink); box-sizing:border-box; }
-  .error::before { content:''; display:block; height:2px; margin-top:3px; background:var(--ink); }
-  .track { position:relative; height:.5rem; background:color-mix(in srgb,var(--ink) 12%,transparent); margin-top:.3rem; }
-  i { display:block; height:100%; background:color-mix(in srgb,var(--muted) 65%,transparent); }
-
-  figcaption { font-size:.8rem; margin-top:.65rem; }
-  @media(max-width:42rem) { .plots {grid-template-columns:1fr;} }
+  .sampling .plots { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1.25rem; }
+  .sampling .verdict { display: flex; align-items: baseline; gap: .6rem; margin: 1.25rem 0 0; }
+  .sampling .verdict span { color: var(--muted); font-weight: 600; }
+  .sampling figcaption { color: var(--muted); font: .8rem/1.5 var(--font-gothic); margin-top: .65rem; }
+  @media(max-width:42rem) { .sampling .plots {grid-template-columns:1fr;} }
 </style>

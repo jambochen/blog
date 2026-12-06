@@ -9,6 +9,7 @@ import BenchmarkPlots from '../../components/BenchmarkPlots.astro';
 import PdeBenchmarkPlots from '../../components/PdeBenchmarkPlots.astro';
 import ScientificFlow from '../../components/ScientificFlow.astro';
 import ParallelWork from "../../components/ParallelWork.astro";
+import ExecutionModes from '../../components/ExecutionModes.astro';
 
 做研究時，演算法跑完一次，往往只是開始。換一組參數、換一批資料，再重跑幾十次，原本可以接受的幾分鐘便會累積成長時間的等待。這也是我開始用 Rust 寫計算核心的原因。
 
@@ -28,10 +29,7 @@ CPU 直接執行機器指令，不同架構所用的指令集可能不同，因�
 
 以外文文件為例，先翻成中文需要時間，但同一份譯文可以重讀多次，每次都能依自己的速度閱讀，預先編譯也是如此。直譯則類似同步口譯，內容在當下翻譯，聽者接收內容的速度也受口譯進度限制。
 
-<figure style="margin-inline: 0">
-  <video controls muted playsinline preload="metadata" width="800" height="800" style="display: block; width: 100%; max-width: 32rem; height: auto; margin-inline: auto" aria-label="整份原始碼的預先編譯與逐行互動輸入動畫" poster={`${import.meta.env.BASE_URL}/figures/execution-poster.webp`} src={`${import.meta.env.BASE_URL}/figures/execution.mp4`} />
-  <figcaption>左側一次編譯整份原始碼，右側在互動環境逐行輸入。</figcaption>
-</figure>
+<ExecutionModes caption="左側一次編譯整份原始碼，右側在互動環境逐行輸入。" />
 
 現代編譯器在產生機器碼時，通常會做多項最佳化。比如要算 `a * b + c * b`，其中 `a`、`b`、`c` 都是無號整數。照原式計算，CPU 會先做兩次乘法，再把結果相加。
 
@@ -82,6 +80,7 @@ $$
 | --- | --- |
 | 資料 | 12,800 筆 × 100 維，雙精度浮點數共 10.24 MB（約 9.77 MiB） |
 | 實作 | R、Python（NumPy）用 OpenBLAS；Rust 用 faer 0.24.4，以 `-C target-cpu=native` 編譯 |
+| 記憶體 | 峰值 RSS（程序占用的實體記憶體） |
 
 <BenchmarkPlots method="γ-SUP" />
 
@@ -111,12 +110,16 @@ $$
 | 先驗 | 母體平均 $\mu \sim N(0,25)$ |
 | 取樣 | 四條鏈各跑 40,000 輪，各捨去前 2,000 輪，共保留 152,000 筆 $\mu$ |
 | 實作 | R、Python（NumPy）與 Rust 手寫 Gibbs，另比較 R（JAGS） |
-| 平行 | R、Python 各用四個子程序，Rust 用四個執行緒 |
+| 平行 | R、JAGS、Python 各四個子程序；Rust 四個執行緒 |
 | 計時 | 四條鏈完成的總耗時 |
 | 後驗平均 | 四版估計 0.9042 至 0.9057，解析值 0.9047 |
 | 後驗標準差 | 四版估計 0.2778 至 0.2801，解析值 0.2791 |
 
 <BenchmarkPlots method="Gibbs" />
+
+四條鏈合計的取樣耗時，Rust 平均約 20 ms，手寫的 R 與 NumPy 分別約 274 ms 與 245 ms，約為 Rust 的 14 倍與 12 倍，兩者的差距與各自的標準差相當，看不出高下；JAGS 約 180 ms，比手寫的 R 快約 1.5 倍，約為 Rust 的 9 倍。
+
+峰值記憶體的差距更大，Rust 約 5 MiB，NumPy、R 與 JAGS 分別約 208、304 與 331 MiB。R、JAGS 與 Python 的數字是四個子程序各自的 RSS 加總，共享的頁面會重複計入，Rust 的四個執行緒同屬一個程序，只計一次，因此這個倍數同時反映了程序數與語言環境的載入量，不能直接讀成同一份計算所需的記憶體比例。
 
 ### 稀疏矩陣
 

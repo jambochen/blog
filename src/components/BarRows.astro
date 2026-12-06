@@ -1,0 +1,40 @@
+---
+// One panel of horizontal bars with error bars, shared by the benchmark charts so they read the same way:
+// every panel starts at zero and ends at a rounded limit that is printed under it.
+interface Row { label: string; mean: number; sd: number }
+interface Props { title: string; unit: string; rows: Row[]; decimals: number }
+const { title, unit, rows, decimals } = Astro.props;
+
+// The smallest round number above the longest error bar, so no bar or whisker is cut off or runs past the track.
+const top = Math.max(...rows.map(row => row.mean + row.sd));
+const exponent = Math.floor(Math.log10(top));
+const steps = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+const step = steps.find(s => s * 10 ** exponent >= top * (1 - 1e-12)) ?? 10;
+const limit = Number((step * 10 ** exponent).toPrecision(6));
+const at = (value: number) => `${(100 * value / limit).toFixed(3)}%`;
+---
+<section>
+  <h4>{title}<small>{unit}</small></h4>
+  {rows.map(row => <div class="row">
+    <div class="label"><span>{row.label}</span><b>{row.mean.toFixed(decimals)} ± {row.sd.toFixed(decimals)}</b></div>
+    <div class="track" aria-hidden="true">
+      <i style={{ width: at(row.mean) }}></i>
+      <span class="error" style={{ left: at(row.mean - row.sd), width: at(2 * row.sd) }}></span>
+    </div>
+  </div>)}
+  <div class="scale" aria-hidden="true"><span>0</span><span>{limit} {unit}</span></div>
+</section>
+<style>
+  section { border-top: 1px solid var(--ink); min-width: 0; }
+  h4, .label, .scale { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+  h4 { margin: .7rem 0 1rem; font: 700 1rem var(--font-gothic); }
+  small, .scale { color: var(--muted); }
+  .row { margin: .8rem 0; font: 500 .9rem var(--font-gothic); }
+  .label { flex-wrap: wrap; }
+  b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .track { position: relative; height: .5rem; background: color-mix(in srgb, var(--ink) 12%, transparent); margin-top: .3rem; }
+  .error { position: absolute; top: 0; height: 100%; border-inline: 1px solid var(--ink); box-sizing: border-box; }
+  .error::before { content: ''; display: block; height: 2px; margin-top: 3px; background: var(--ink); }
+  i { display: block; height: 100%; background: color-mix(in srgb, var(--muted) 65%, transparent); }
+  .scale { font: 500 .75rem var(--font-ui), var(--font-gothic), sans-serif; font-variant-numeric: tabular-nums; }
+</style>
