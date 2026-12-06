@@ -11,11 +11,12 @@ interface Props {
 	description: string;
 	// The address of the picture a shared link is shown with.
 	card?: string;
+	type?: 'website' | 'article';
 }
 
 const canonicalURL = new URL(Astro.url.pathname, Astro.site);
 
-const { title, description, card = routes.siteCard } = Astro.props;
+const { title, description, card = routes.siteCard, type = 'website' } = Astro.props;
 ---
 
 <!-- Global Metadata -->
@@ -86,7 +87,7 @@ const { title, description, card = routes.siteCard } = Astro.props;
 <meta name="description" content={description} />
 
 <!-- Open Graph / Facebook -->
-<meta property="og:type" content="website" />
+<meta property="og:type" content={type} />
 <meta property="og:url" content={Astro.url} />
 <meta property="og:title" content={title} />
 <meta property="og:description" content={description} />

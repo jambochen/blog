@@ -63,7 +63,17 @@ export default defineConfig({
 			},
 		}),
 		mdx(),
-		sitemap(),
+		sitemap({ filter: (page) => new URL(page).pathname.replace(/\/$/, '') !== `${BASE}/search` }),
+		{
+			name: 'dev-prototypes',
+			hooks: {
+				'astro:config:setup': ({ command, injectRoute }) => {
+					if (command === 'dev') {
+						injectRoute({ pattern: '/prototype-promo', entrypoint: './src/prototypes/prototype-promo.astro' });
+					}
+				},
+			},
+		},
 		icon(),
 		contentCheck(),
 		pagefind(),

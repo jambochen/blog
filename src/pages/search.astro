@@ -4,6 +4,7 @@ import Base from '../layouts/Base.astro';
 ---
 
 <Base title={`搜尋 | ${SITE_TITLE}`} description="搜尋全部文章的內文。">
+	<meta slot="head" name="robots" content="noindex" />
 	<div class="wrap page">
 		<h1>搜尋</h1>
 		<form role="search">

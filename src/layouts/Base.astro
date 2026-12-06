@@ -10,15 +10,16 @@ interface Props {
 	description: string;
 	wallpaper?: WallpaperName;
 	card?: string;
+	type?: 'website' | 'article';
 }
 
-const { title, description, wallpaper = 'terrain', card } = Astro.props;
+const { title, description, wallpaper = 'terrain', card, type } = Astro.props;
 ---
 
 <!doctype html>
 <html lang="zh-Hant">
 	<head>
-		<BaseHead title={title} description={description} card={card} />
+		<BaseHead title={title} description={description} card={card} type={type} />
 		<slot name="head" />
 	</head>
 	<body>
