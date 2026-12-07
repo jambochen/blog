@@ -406,6 +406,8 @@ const stolen = tasks.find((task) => task.stolen)!; // `!` is safe: the list abov
 </style>
 
 <script>
+	import { playOnceInView } from '../lib/figures/autoplay';
+
 	const END = 10;
 	const UNIT_MS = 700;
 	const HOLD_MS = 1800;
@@ -486,12 +488,7 @@ const stolen = tasks.find((task) => task.stolen)!; // `!` is safe: the list abov
 			if (playing && visible && !document.hidden) frame = requestAnimationFrame(tick);
 		};
 
-		play.addEventListener('click', () => {
-			if (playing) {
-				playing = false;
-				stop();
-				return draw(true);
-			}
+		const start = () => {
 			if (time >= END) time = 0;
 			hold = 0;
 			if (reduced.matches) {
@@ -501,6 +498,12 @@ const stolen = tasks.find((task) => task.stolen)!; // `!` is safe: the list abov
 			playing = true;
 			draw(true);
 			resume();
+		};
+		play.addEventListener('click', () => {
+			if (!playing) return start();
+			playing = false;
+			stop();
+			draw(true);
 		});
 		step.addEventListener('click', () => {
 			playing = false;
@@ -520,6 +523,10 @@ const stolen = tasks.find((task) => task.stolen)!; // `!` is safe: the list abov
 			resume();
 		});
 		observer.observe(chart);
+		// A reader who has already stepped through it keeps their place.
+		const stopWaiting = playOnceInView(chart, () => {
+			if (time === 0 && !playing) start();
+		});
 		const motion = () => {
 			playing = false;
 			stop();
@@ -533,6 +540,7 @@ const stolen = tasks.find((task) => task.stolen)!; // `!` is safe: the list abov
 			() => {
 				stop();
 				observer.disconnect();
+				stopWaiting();
 				document.removeEventListener('visibilitychange', resume);
 				reduced.removeEventListener('change', motion);
 			},
