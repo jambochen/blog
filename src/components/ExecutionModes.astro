@@ -311,6 +311,8 @@ const PINS = (from: number, to: number) => Array.from({ length: Math.floor((to -
 </style>
 
 <script>
+	import { playOnceInView } from '../lib/figures/autoplay';
+
 	type Side = { run: number; op: number | 'compile' | null; x: string; compiles: number; passes: number };
 	type State = { compiled: Side; interpreted: Side; status: string };
 
@@ -467,12 +469,12 @@ const PINS = (from: number, to: number) => Array.from({ length: Math.floor((to -
 				schedule();
 			};
 
-			play.addEventListener('click', () => {
-				if (playing) return setPlaying(false);
+			const start = () => {
 				if (step >= last) go(0, false);
 				go(step + 1, false);
 				setPlaying(true);
-			});
+			};
+			play.addEventListener('click', () => (playing ? setPlaying(false) : start()));
 			stepButton.addEventListener('click', () => {
 				setPlaying(false);
 				if (step < last) go(step + 1, true);
@@ -487,6 +489,10 @@ const PINS = (from: number, to: number) => Array.from({ length: Math.floor((to -
 				schedule();
 			});
 			observer.observe(figure);
+			// A reader who has already stepped through it keeps their place.
+			const stopWaiting = playOnceInView(figure, () => {
+				if (step === 0 && !playing) start();
+			});
 			const onVisibility = () => schedule();
 			const onMotion = () => {
 				setPlaying(false);
@@ -500,6 +506,7 @@ const PINS = (from: number, to: number) => Array.from({ length: Math.floor((to -
 					stopTimer();
 					settle();
 					observer.disconnect();
+					stopWaiting();
 					document.removeEventListener('visibilitychange', onVisibility);
 					reduced.removeEventListener('change', onMotion);
 				},

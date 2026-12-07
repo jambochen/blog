@@ -189,6 +189,7 @@ const bars = [
 </style>
 
 <script>
+	import { playOnceInView } from '../lib/figures/autoplay';
 	import { FILE_COUNTS, laneAt, raceEnd, speedupLabel } from '../lib/figures/parallelRace';
 
 	const UNIT_MS = 300;
@@ -248,10 +249,16 @@ const bars = [
 			frame = requestAnimationFrame(tick);
 		};
 
-		figure.querySelector('[data-run]')?.addEventListener('click', run);
+		const stopWaiting = playOnceInView(figure, run);
+		// A reader who has already run it or picked a file count is driving it, so it no longer plays by itself.
+		figure.querySelector('[data-run]')?.addEventListener('click', () => {
+			stopWaiting();
+			run();
+		});
 		for (const button of countButtons) {
 			button.addEventListener('click', () => {
 				cancelAnimationFrame(frame);
+				stopWaiting();
 				files = Number(button.dataset.count);
 				countButtons.forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
 				draw(0);
