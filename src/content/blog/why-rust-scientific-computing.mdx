@@ -10,6 +10,7 @@ import PdeBenchmarkPlots from '../../components/PdeBenchmarkPlots.astro';
 import ScientificFlow from '../../components/ScientificFlow.astro';
 import ParallelWork from "../../components/ParallelWork.astro";
 import ExecutionModes from '../../components/ExecutionModes.astro';
+import CallOverhead from '../../components/CallOverhead.astro';
 
 做研究時，演算法跑完一次，往往只是開始。換一組參數、換一批資料，再重跑幾十次，原本可以接受的幾分鐘便會累積成長時間的等待。這也是我開始用 Rust 寫計算核心的原因。
 
@@ -137,6 +138,8 @@ $$
 這個實驗中，Rust 在 256² 網格比 R 慢，1024² 時兩者則相近。前面的 γ-SUP 有多次陣列操作，除了呼叫底層函數，也會反覆走訪資料並產生中間陣列，Rust 合併部分操作後便能減少這些工作；手寫 Gibbs 則有大量反覆更新，直接編譯這些操作也有優勢。
 
 這次主要的時間花在稀疏矩陣的分解與求解，每次呼叫底層函數後都有較大的計算量，R 與 Python 本身的開銷占比較小。此時比較的是 faer 與 R、Python 所呼叫的底層求解器，這些計算核心通常由 C、C++ 或 Fortran 編寫，也已編譯成機器碼。
+
+<CallOverhead caption="同樣的計算量，分成越多次呼叫，往返的開銷就累積越多。" />
 
 R 與 Python 在科學計算領域累積多年，許多套件與底層函式庫已有較完整的算法選擇，也針對不同問題做過最佳化。Rust 的科學計算生態較新，部分領域的算法與實作仍在發展，因此換成 Rust，也未必比直接使用現有的 R 或 Python 套件更快。
 
