@@ -1,2 +1,6 @@
 minimumReleaseAgeExclude:
   - astro@7.3.8
+
+overrides:
+  fflate: ^0.7.5
+  katex: ^0.18.2
