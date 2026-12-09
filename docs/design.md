@@ -149,6 +149,8 @@ code 區塊的底色寫在 `astro.config.mjs` 的 Expressive Code 設定裡，�
 
 除了上述的自動播放，文章裡的互動圖與靜態圖不加進場動畫。
 
+做新的動畫圖之前，先看 [figure-motion-reference.md](figure-motion-reference.md)：從別處的動畫圖學到、尚未採用的做法，以及與本站方向相衝的部分。
+
 ## 深色模式
 
 主題記在 `<html>` 的 `data-theme`。`BaseHead.astro` 裡的一段行內腳本在第一次繪製之前設定它：先取 `localStorage` 裡的 `theme`，沒有時跟隨系統設定。頁首的按鈕切換並存下選擇。
