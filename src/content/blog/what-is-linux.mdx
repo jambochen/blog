@@ -1,0 +1,162 @@
+---
+title: 什麼是 Linux
+description: 換到 Linux 後哪些變快、為什麼，以及 R 不換系統也能加速的方法。
+pubDate: '2026-12-14'
+tags: [Linux, Windows, Ubuntu, R, 作業系統]
+---
+
+import OsLineage from '../../components/OsLineage.astro';
+import FileOpenPath from '../../components/FileOpenPath.astro';
+import KernelLayers from '../../components/KernelLayers.astro';
+import LinuxBenchBars from '../../components/LinuxBenchBars.astro';
+import FileBenchBars from '../../components/FileBenchBars.astro';
+import ProcessSpawn from '../../components/ProcessSpawn.astro';
+import { Image } from 'astro:assets';
+import distroMap from '../../assets/what-is-linux/linux-distro-map.png';
+import protondb from '../../assets/what-is-linux/protondb.png';
+
+從 Windows 11 換到 Ubuntu 之後，常有同學問我，Linux 到底是什麼？我平常用的 Ubuntu 是 Linux 的一個發行版。至於換了系統，跑同一份 R code 會不會比較快，我在同一台電腦上做了比較。
+
+## 換系統的原因
+
+我第一次用 Linux 是在 NVIDIA 公司的 Jetson Nano 上。這是一台做機器學習與嵌入式開發用的小電腦，預設裝的就是 Ubuntu。
+
+後來在自己的電腦上做機器學習，用到的不少加速函式庫只支援 Linux，Docker 容器也得跑在 Linux 上。起初我用 WSL2，在 Windows 裡另外跑一個 Linux 輕量虛擬機，確實方便，但它本身也占用資源，記憶體或運算資源吃緊時，直接開機進 Ubuntu 快得多。那時我仍以 Windows 為主，有需要才開機進 Ubuntu。
+
+後來讓我長期留在 Ubuntu 的是編輯器。用 VS Code 開較大的專案已經明顯會卡，當時興起的 Zed 以原生 UI + GPU 渲染界面，卻只有 macOS 與 Linux 版，我便換到 Ubuntu 上用 Zed。那陣子 Windows 11 也頻頻出問題，我用 Ubuntu 的時間越來越長，到後來反而是有需要才回 Windows。
+
+Microsoft 公司這幾年把重心全押在 AI 上，光是 2025 年就裁了約一萬五千人。這段時間 Windows 11 每更新一次，我的電腦就更卡一些，bug 也越來越多。從工作列、記事本、相片到鍵盤，到處都能看到 Copilot，但 Microsoft 公司似乎並不知道 Copilot 根本不好用。
+
+內建軟體也陸續換成套著瀏覽器的 app，同時用上十幾個這類 app，等於開了十幾個瀏覽器，每個至少占用 500 MB 記憶體，操作起來也明顯會卡。系統裡的推銷與背景服務越來越多，連安裝 Windows 都得登入 Microsoft 帳號。以前安裝時拔掉網路線就能改用本機帳號，現在拔掉網路線，安裝畫面只會停在原處，等網路連上。平常用起來最麻煩的是，每次開檔案總管，視窗出來了，還得等一陣子才看得到內容。想開工作管理員看看是哪個軟體拖慢了系統，連工作管理員也卡住了。
+
+## Linux 是什麼
+
+### 內核與使用者空間
+
+作業系統可以分成內核與使用者空間。內核（kernel）直接管理硬體，決定哪個程式可以用 CPU、可以用哪一塊記憶體、檔案怎麼寫進硬碟，也透過驅動程式（driver）和顯示卡、網卡、鍵盤等裝置溝通。
+
+平常用的軟體不能直接操作硬體，開檔案、讀檔案，甚至建立新的行程（process，即執行中的程式），都得透過系統呼叫（system call）請內核代辦。
+
+單有內核，既沒有視窗，也沒有地方可以輸入指令。平常接觸到的軟體都在使用者空間（userland），包括輸入指令的命令列與 `ls`、`cp` 這類基本工具，畫出視窗、工作列與設定畫面的桌面環境，以及套件管理工具。套件管理工具的用法類似手機上的 Google Play 或 App Store，負責搜尋、安裝與更新軟體。
+
+<KernelLayers caption="app 以系統呼叫請內核代辦，只有內核直接碰硬體；內核加上使用者空間就是一個發行版。" />
+
+### 發行版
+
+嚴格來說，Linux 只指 Linus Torvalds 在 1991 年寫的內核。把內核和命令列工具、桌面環境等軟體打包成一套可以直接安裝的系統，就是一個發行版（distribution）。平常說「我裝了 Linux」，裝的就是其中一個發行版，比如我用的 Ubuntu。
+
+Android 手機也有類似的情形。底下同樣是 Linux kernel，三星與小米各自換上自己的介面、預裝自己的 app，便有了 One UI 與 HyperOS。各家 Linux 發行版也會自行挑選與設定內核以外的軟體。
+
+依套件管理工具來分，常見的發行版有三個家族。
+
+- Debian 家族用 `apt`，Ubuntu 由 Debian 改出來，Linux Mint 又由 Ubuntu 改出來。
+- Fedora 家族用 `dnf`，Red Hat 公司的 RHEL 由 Fedora 而來。
+- Arch 家族用 `pacman`，Valve 公司在 Steam Deck 上用的 SteamOS 由 Arch 改出來。
+
+<figure>
+  <Image
+    src={distroMap}
+    widths={[720, 1440, 2133]}
+    sizes="(min-width: 760px) 720px, 100vw"
+    alt="常見 Linux 發行版的衍生關係圖，依用途分成桌面、伺服器、嵌入式與行動裝置等區，箭頭由上游指向衍生出的發行版。"
+  />
+  <figcaption>
+    常見發行版的衍生關係，箭頭由上游指向衍生的版本。圖：codywohlers，<a href="https://github.com/codywohlers/linuxdistromap">linuxdistromap</a>（2026 年 3 月版）。
+  </figcaption>
+</figure>
+
+用 Windows 或 macOS 時，基本不需要區分內核與發行版，因為兩家的內核和上層工具都隨系統一起發布，系統也有閉源的部分，使用者無法像用 Linux 一樣自行搭配。
+
+Linux 的原始碼公開，任何人都可以免費使用與修改。伺服器、學校的計算叢集與雲端主機大多跑 Linux，從 2017 年 11 月起，全球最快的五百台超級電腦（TOP500）也全是 Linux。
+
+## 作業系統的歷史
+
+<OsLineage />
+
+Unix 由貝爾實驗室的 Ken Thompson 與 Dennis Ritchie 寫成，改用 C 重寫後，大學與公司都能把它移植到自己的電腦上，但原始碼屬於 AT&T 公司，不能自由散布。Richard Stallman 因此發起 GNU 計畫，打算從頭寫一套用法和 Unix 相同、任何人都能自由使用與修改的系統。編譯器 GCC、shell（Bash）與 `ls`、`cp` 這類指令陸續寫好，只缺內核，Torvalds 寫的 Linux kernel 正好補上這一塊，配上 GNU 的工具便是一套完整的系統。
+
+蘋果公司的 macOS 由 Steve Jobs 在 NeXT 公司開發的 NeXTSTEP 發展而來，NeXTSTEP 的底層取自加州大學柏克萊分校以 Unix 改出的 BSD，所以 macOS 終端機裡的指令和 Linux 非常像。
+
+現在的 Windows 都以 Windows NT 為基礎。NT 由曾在 DEC 公司做 VMS 系統的 Dave Cutler 主導開發，和 Unix 沒有淵源，所以命令列自成一個體系，建立行程的方式也和 Unix 不同，檔案系統 NTFS 也是隨 NT 一起推出的。
+
+## 大量小檔案的 IO
+
+我曾經解壓一批檔案，在 Windows 上花了半小時，在 Ubuntu 上不到 5 分鐘。換到 Ubuntu 後，速度差得最明顯的就是這類一次要處理大量小檔案的操作，比如解壓含有數萬個檔案的資料集，或是複製、刪除一整個專案資料夾。
+
+<FileOpenPath caption="開一個檔案，Linux 的請求在 VFS 的快取就折返，Windows 的要穿過每一個 minifilter 到 NTFS。" />
+
+在 Linux 上開檔案，系統呼叫先交給 VFS（Virtual File System），軟體透過 VFS 就能用同一套方式存取 ext4、btrfs 等不同的檔案系統。路徑與檔案資訊分別快取在 dentry cache 與 inode cache，檔案內容則快取在 page cache。剛讀寫過的檔案再開一次，多半不必讀硬碟。
+
+在 Windows 上，I/O Manager 把開檔案的請求包成一個 IRP（I/O request packet），逐層交給下面的 driver。還沒到 NTFS，請求會先經過 Filter Manager（`fltmgr.sys`）。
+
+Filter Manager 上掛著數個 minifilter，各自登記要攔截哪些檔案操作，先後順序由一個稱為 altitude 的數值決定。比如 Defender 用來即時掃描的 WdFilter 就是其中之一，OneDrive、備份與加密軟體也在這一層攔截檔案操作。
+
+每開一個檔案，請求都得依序經過攔截這項操作的 minifilter 才到 NTFS，操作完成後再由下往上傳回去。開一個大檔案，多花的這點時間並不明顯，換成數萬個小檔案，同樣的事就得做數萬次。
+
+Windows 的系統碟用 NTFS，它隨 Windows NT 推出，從 Windows XP 至今，磁碟格式一直沒有改版，新舊版 Windows 因此都能讀同一顆硬碟，但到了 Windows 11 也還是 1990 年代的設計。Microsoft 公司後來推出的 ReFS 不能用來安裝 Windows，只能用在其他磁碟，Dev Drive 用的就是 ReFS。Linux 的系統碟不限定用哪一種格式，現在裝機時多半用 ext4 或 btrfs，兩者都比 NTFS 晚了十多年推出，這次比較用的是 Ubuntu 預設的 ext4。
+
+我在同一台電腦（i7-12700K、32 GB 記憶體）上裝了 Ubuntu 與 Windows，兩個系統各用一顆 SSD。為了排除工具本身的差異，我在兩邊用同一段 R 迴圈建立 50,000 個 4 KB 的檔案，再依序查詢檔案資訊、讀取、複製、刪除，另外用 `tar` 解壓同樣的檔案。每項操作都跑三次，取中位數。
+
+- ext4：Ubuntu 的系統碟。
+- NTFS：Windows 的系統碟，Defender 的即時掃描照預設開啟。
+- Dev Drive：Windows 11 為開發工作設計的磁碟，以 ReFS 格式化，除了防毒之外的 minifilter 都關閉。
+
+<FileBenchBars caption="50,000 個 4 KB 的檔案，橫條是三次的中位數；tar 解壓以外由同一段 R 執行。" />
+
+這幾項操作在 Windows 上都比 Ubuntu 慢得多，改用 Dev Drive 也只快了一些。
+
+## R 的計算速度
+
+### BLAS
+
+我有好一陣子以為 R 在 Ubuntu 上本來就快得多，後來才發現，我在 Ubuntu 上裝過 OpenBLAS，裝完就忘了。
+
+R 做線性代數相關運算時，底層都會用到 BLAS 這個函式庫。在 Ubuntu 上用 apt 安裝 R，或在 Windows 上從 CRAN 下載 R，預設用的都是 reference BLAS，只使用最基礎的算法，也沒有針對處理器調校，而且只用一個核心。常用的另一套 OpenBLAS 則針對處理器調校過，也能同時用多個核心。
+
+我在同一台電腦的兩個系統上裝了同一版 R，分別用這兩套 BLAS 跑同一份腳本。
+
+<LinuxBenchBars set="r" caption="R 4.6.1，橫條是三次的中位數，矩陣運算是矩陣相乘、解方程組與 SVD 的合計。Windows 的計時以 0.01 秒為單位。" />
+
+換成 OpenBLAS，兩個系統上的矩陣運算都快了許多，算出的結果也和用預設 BLAS 時相同。
+
+在 Ubuntu 上，只要輸入一行 `sudo apt install libopenblas0`，R 就會自動改用 OpenBLAS。Windows 上得自己下載 OpenBLAS，手動替換 R 資料夾裡的 DLL，每次升級 R 還得再換一次。我嫌麻煩，一直沒換。做法的連結見[[高效計算#BLAS（選讀）]]一節。
+
+### 平行計算
+
+要讓多個核心同時跑自己寫的 R code，就得另外啟動幾個 R 行程。像 OpenBLAS、data.table 這類用 C 或 C++ 寫的部分，才會自己開多個執行緒。
+
+兩個系統建立行程的方式不同。在 Linux 上用 `fork` 建立行程，新行程是父行程的複本，父行程載入的套件與資料，新行程一開始就能用。兩個行程先共用同一份記憶體，等到其中一方要修改某一頁，才複製那一頁，這種做法稱為 copy-on-write。即使資料量很大，新行程也能很快啟動。`fork` 是 Unix 原有的做法，Linux 與 macOS 都沿用下來；Windows 用的 `CreateProcess` 得從頭載入套件與資料。
+
+<ProcessSpawn />
+
+R 的 parallel 套件有兩種常用的做法：`parallel::mclapply` 用 `fork` 建立負責計算的行程（worker），在 Windows 上只能用一個核心；PSOCK 叢集則另外啟動數個 R，再透過本機的網路連線把資料傳給每個 worker。Windows 上的其他限制見[[高效計算#不值得平行化的情況]]一節。
+
+<LinuxBenchBars set="parallel" caption="同一份腳本做 400 次 bootstrap，8 個 worker，兩邊都用預設 BLAS，橫條是三次的中位數。" />
+
+同樣做 400 次 bootstrap（從原資料反覆抽樣），Windows 上用 PSOCK 比 Ubuntu 上用 fork 慢。把 Ubuntu 也換成 PSOCK 再跑一次，速度就和 Windows 差不多，因為兩邊都得另外啟動 8 個 R，再把約 160 MB 的資料框複製給每個 worker，資料越大、每次計算的時間越短，這部分的時間占比就越高。
+
+## Ubuntu 的日常使用
+
+我目前用的是 Ubuntu 26.10，搭配預設的 GNOME 桌面，日常操作和 Windows 差不多。Discord、Spotify 這類套著瀏覽器的 app 在 Linux 上也都有，裝起來和在 Windows 上一樣。
+
+在 Ubuntu 上，大多數軟體都用套件管理工具安裝，比如裝 R 只要輸入 `sudo apt install r-base`，之後輸入 `sudo apt update && sudo apt upgrade`，就能一次更新系統與所有用 apt 裝的軟體。把這些指令寫成一支腳本，重裝系統或換一台電腦時跑一次就好。Windows 上的軟體多半得各自到官網下載安裝程式，之後再各自提示更新，雖然也有 winget，但並不好用。
+
+遇到問題時，用 Google 查或問 LLM，Linux 上得到的通常是幾行指令，貼到終端機裡執行，出錯時再把整段輸出貼回去問；Windows 上得到的多半是一串點選步驟，偏偏設定的位置常隨版本更動，照著舊版的說明找不到選項，只好截圖再問。
+
+換到 Linux 後，原來的中文輸入法得換，Photoshop/SAI2/CSP 與 Office 也沒有 Linux 版，我便另外找了開源的替代品。目前我用 fcitx5 加 RIME 輸入中文，Office 換成 LibreOffice，修圖則用 GIMP 與 Krita。Windows 我也還留著，Ubuntu 預設附有開機選單 GRUB，每次開機都可以選要進哪個系統。
+
+Steam Deck 用的 SteamOS 本身就是 Linux。Valve 公司以 Wine 為基礎開發了相容層 Proton，讓 Linux 也能執行 Windows 遊戲。現在 Steam 上大部分的遊戲都能在 Linux 上玩，不能玩的主要是有反作弊檢查的競技遊戲，比如 Valorant 用的 Riot Vanguard 就無法在 Linux 上執行。
+
+<figure>
+  <Image
+    src={protondb}
+    widths={[720, 1440, 1836]}
+    sizes="(min-width: 760px) 720px, 100vw"
+    alt="遊戲列表，每款遊戲下方標出在 Linux 上的執行評級，例如原生與金。"
+  />
+  <figcaption>
+    Steam 上追蹤人數最多的幾款遊戲，「原生」是遊戲本身有 Linux 版，「金」是要稍微調整設定，才能透過 Proton 正常遊玩。
+  </figcaption>
+</figure>
+
+我不會建議每個人都學我換系統。Linux 發行版比過去容易上手，但遇到問題還是常得自己查、自己輸入指令，如果不想花時間處理系統，或工作、研究離不開某個只有 Windows 版的軟體，換過去只會更麻煩。想試的話，可以先在 VMware 或 VirtualBox 的虛擬機裡裝一套 Ubuntu。

@@ -1,0 +1,131 @@
+---
+import FigureFrame from './FigureFrame.astro';
+import linuxR from '../../docs/outlines/what-is-linux-bench/results/linux/r.csv?raw';
+import windowsR from '../../docs/outlines/what-is-linux-bench/results/windows/r.csv?raw';
+
+interface Props {
+	set: 'r' | 'parallel';
+	caption?: string;
+}
+
+const { set, caption } = Astro.props;
+
+// The CSVs mix quoted rows written by R with bare rows appended by the shell for `tar`, so quotes are stripped per cell.
+const parse = (text: string) => {
+	const [head, ...lines] = text.trim().split(/\r?\n/).map((line) => line.split(',').map((cell) => cell.replace(/"/g, '')));
+	return lines.map((cells) => Object.fromEntries(head.map((key, i) => [key, cells[i]])));
+};
+const runs = [...parse(linuxR), ...parse(windowsR)];
+
+// The median of the three runs: one Windows PSOCK start ran 5.3 s against 2.8 s, and a mean would carry it into the
+// bar. The spread is not drawn; the other runs differ by hundredths of a second.
+const median = (config: string, task: string) => {
+	const values = runs.filter((run) => run.label === config && run.task === task).map((run) => Number(run.seconds));
+	if (values.length !== 3 || values.some(Number.isNaN)) throw new Error(`預期三次量測：${config} ${task}`);
+	return values.sort((a, b) => a - b)[1];
+};
+
+type Row = { label: string; config: string; tasks: string[] };
+
+// R: the work that goes through BLAS, summed over its three tasks. OpenBLAS shrinks it, and with the same BLAS the two
+// systems are close; the tasks that skip BLAS are left to the text, since OpenBLAS does not change them. A panel per
+// task, each on its own scale, hid the size of the gap and asked the reader to compare eight charts. The rows are
+// ordered by BLAS so the two systems sit side by side.
+// Parallel: each system as it is used, Ubuntu with fork and Windows with PSOCK, the only way it has. Both on the
+// default BLAS, so the gap is the start of the workers alone.
+const FIGURES: Record<Props['set'], { title: string; rows: Row[]; verdict: [number, number, string]; label: string }> = {
+	r: {
+		title: '矩陣運算',
+		rows: [
+			{ label: 'Ubuntu · ref', config: 'linux-refblas', tasks: ['matmul', 'solve', 'svd'] },
+			{ label: 'Windows · ref', config: 'win-refblas', tasks: ['matmul', 'solve', 'svd'] },
+			{ label: 'Ubuntu · OpenBLAS', config: 'linux-openblas', tasks: ['matmul', 'solve', 'svd'] },
+			{ label: 'Windows · OpenBLAS', config: 'win-openblas', tasks: ['matmul', 'solve', 'svd'] },
+		],
+		verdict: [0, 2, 'Ubuntu matrix: ref ÷ OpenBLAS'],
+		label: 'R 矩陣運算的耗時',
+	},
+	parallel: {
+		title: 'bootstrap',
+		rows: [
+			{ label: 'Ubuntu · fork', config: 'linux-refblas', tasks: ['fork'] },
+			{ label: 'Windows · PSOCK', config: 'win-refblas', tasks: ['psock'] },
+		],
+		verdict: [1, 0, 'Windows PSOCK ÷ Ubuntu fork'],
+		label: 'R 平行計算的耗時',
+	},
+};
+const figure = FIGURES[set];
+const rows = figure.rows.map((row) => ({
+	label: row.label,
+	seconds: row.tasks.reduce((sum, task) => sum + median(row.config, task), 0),
+}));
+
+// The axis ends at the smallest round number above the longest bar, with ticks at whole multiples of a power of ten
+// so none has a decimal.
+const top = Math.max(...rows.map((row) => row.seconds));
+const magnitude = 10 ** Math.floor(Math.log10(top));
+const limit = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((s) => s * magnitude >= top)! * magnitude;
+const tickStep = [1, 2, 5].map((s) => s * magnitude).find((s) => limit / s <= 4)!;
+const ticks = Array.from({ length: Math.floor(limit / tickStep) + 1 }, (_, i) => Number((i * tickStep).toPrecision(3)));
+const at = (value: number) => `${((100 * value) / limit).toFixed(3)}%`;
+
+// One number closes the figure: the step the section's argument rests on.
+const [slow, fast, verdictLabel] = figure.verdict;
+const ratio = rows[slow].seconds / rows[fast].seconds;
+---
+
+<FigureFrame class="bench-bars" label={figure.label}>
+	<h4>{figure.title}</h4>
+	{rows.map((row) => (
+		<div class="row">
+			<span>{row.label}</span>
+			<div class="track" aria-hidden="true">
+				<i style={{ width: at(row.seconds) }} />
+			</div>
+			<output>{row.seconds.toFixed(2)}</output>
+		</div>
+	))}
+	<div class="row scale" aria-hidden="true">
+		<span />
+		<div>
+			{ticks.map((tick, i) => (
+				<span class:list={[{ end: tick === limit }]} style={{ left: at(tick) }}>{i === ticks.length - 1 ? `${tick} s` : tick}</span>
+			))}
+		</div>
+		<span />
+	</div>
+	<p class="verdict"><strong>{ratio.toFixed(ratio < 10 ? 1 : 0)}×</strong> <span>{verdictLabel}</span></p>
+	{caption && <figcaption>{caption}</figcaption>}
+</FigureFrame>
+
+<style>
+	.bench-bars { border-top: 1px solid var(--ink); }
+	.bench-bars h4 { margin: 0.9rem 0 0.25rem; font: 700 0.9rem var(--font-gothic); }
+	.bench-bars .row {
+		display: grid;
+		grid-template-columns: 8.5rem minmax(0, 1fr) 2.6rem;
+		align-items: center;
+		gap: 0.75rem;
+		font-size: 0.85rem;
+		line-height: 1.75;
+	}
+	.bench-bars .row > span { white-space: nowrap; color: var(--muted); }
+	.bench-bars output { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+	.bench-bars .track { height: 0.55rem; }
+	.bench-bars .track i { display: block; height: 100%; background: color-mix(in srgb, var(--muted) 60%, transparent); }
+	.bench-bars .scale { margin-top: 0.6rem; color: var(--muted); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+	.bench-bars .scale div { position: relative; height: 1.3em; border-top: 1px solid var(--rule); }
+	.bench-bars .scale div span { position: absolute; top: 0.1rem; transform: translateX(-50%); white-space: nowrap; }
+	.bench-bars .scale div span:first-child { transform: none; }
+	.bench-bars .scale div span.end { transform: translateX(-100%); }
+	.bench-bars .verdict { display: flex; align-items: baseline; gap: 0.6rem; margin: 1.25rem 0 0; }
+	.bench-bars .verdict span { color: var(--muted); font-weight: 600; }
+	.bench-bars figcaption { color: var(--muted); font: 0.8rem/1.5 var(--font-gothic); margin-top: 0.65rem; }
+	@media (max-width: 42rem) {
+		/* The labels take half of a phone's width, so they go above the bar and leave it the full row. */
+		.bench-bars .row { grid-template-columns: minmax(0, 1fr) 2.6rem; column-gap: 0.75rem; row-gap: 0; }
+		.bench-bars .row > span:first-child { grid-column: 1 / -1; }
+		.bench-bars .scale > span:first-child { display: none; }
+	}
+</style>

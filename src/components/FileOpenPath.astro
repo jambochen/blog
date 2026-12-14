@@ -1,0 +1,237 @@
+---
+import FigureFrame from './FigureFrame.astro';
+
+interface Props {
+	caption: string;
+}
+
+const { caption } = Astro.props;
+
+// The minifilters attached to C: on the author's machine, highest altitude first, from `fltmc instances`
+// (docs/outlines/what-is-linux-bench/results/windows). Filters loaded but attached elsewhere, or nowhere, are left
+// out, since a file open on the system drive never passes them.
+const FILTERS: { name: string; named?: boolean }[] = [
+	{ name: 'bindflt' },
+	{ name: 'UCPD' },
+	{ name: 'WdFilter', named: true },
+	{ name: 'CldFlt', named: true },
+	{ name: 'bfs' },
+	{ name: 'luafv' },
+	{ name: 'Wof' },
+	{ name: 'FileInfo' },
+];
+
+// Both stacks start at the same height and the request runs through the boxes themselves, so the length of each
+// path and the beads on it, one per layer passed, carry the comparison without any words.
+const COL = 160;
+const GAP = 20;
+const ROW = 22;
+const SPACE = 10;
+const TOP = 34;
+const HEAD = 18;
+const FILTER = 16;
+const DOWN = COL - 32;
+const UP = COL - 14;
+const PAD = 6;
+
+type Block = { y: number; h: number };
+type Layer = Block & { label: string };
+
+const stack = (parts: { label: string; h?: number }[]) => {
+	let y = TOP;
+	return parts.map((part): Layer => {
+		const layer = { ...part, y, h: part.h ?? ROW };
+		y += layer.h + SPACE;
+		return layer;
+	});
+};
+const centre = ({ y, h }: Block) => y + h / 2;
+const below = (layers: Layer[]) => layers.at(-1)!.y + layers.at(-1)!.h + 2 * SPACE;
+
+const CELLS = ['dentry', 'inode', 'page'];
+const CELL_W = (DOWN - 6 - 2 * PAD - 2 * 4) / 3;
+const linux = stack([{ label: 'app' }, { label: 'syscall' }, { label: 'VFS', h: HEAD + 24 }, { label: 'ext4' }]);
+const windows = stack([
+	{ label: 'app' },
+	{ label: 'syscall' },
+	{ label: 'I/O Manager' },
+	{ label: 'fltmgr', h: HEAD + FILTERS.length * FILTER + 6 },
+	{ label: 'NTFS' },
+]);
+
+const [, , vfs] = linux;
+const [, , , group, ntfs] = windows;
+const filterY = (i: number) => group.y + HEAD + i * FILTER;
+const cacheY = vfs.y + HEAD + 2;
+
+// On Linux the request turns at the caches inside VFS; on Windows it reaches NTFS first.
+const turnLinux = cacheY + 9;
+const turnWindows = centre(ntfs);
+const beadsLinux = [centre(linux[1]), vfs.y + HEAD / 2];
+const beadsWindows = [centre(windows[1]), centre(windows[2]), ...FILTERS.map((_, i) => filterY(i) + FILTER / 2), centre(ntfs)];
+
+const WX = COL + GAP;
+const WIDTH = 2 * COL + GAP;
+const diskY = below(windows);
+const HEIGHT = diskY + ROW + 2;
+const appY = centre(linux[0]);
+const arrowY = linux[0].y + ROW + SPACE / 2;
+
+const loop = (x0: number, turn: number) => `M${x0 + DOWN} ${appY}V${turn}H${x0 + UP}V${appY}`;
+const arrow = (x: number, y: number, dir: 1 | -1) => `M${x - 5} ${y - 4 * dir}L${x} ${y + 4 * dir}L${x + 5} ${y - 4 * dir}Z`;
+const sides = [
+	{ x0: 0, layers: linux, turn: turnLinux, beads: beadsLinux, name: 'Linux' },
+	{ x0: WX, layers: windows, turn: turnWindows, beads: beadsWindows, name: 'Windows' },
+];
+---
+
+<FigureFrame
+	class="file-open-path"
+	label="開一個檔案時請求經過的各層。Linux 的請求經過 system call 到 VFS，在 dentry、inode 與 page cache 就折返，經過 2 層。Windows 的請求經過 system call、I/O Manager，再依 altitude 由高到低經過系統碟上的八個 minifilter：bindflt、UCPD、WdFilter、CldFlt、bfs、luafv、Wof、FileInfo，到 NTFS 才折返，經過 11 層。"
+>
+	<svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} aria-hidden="true">
+		{
+			sides.map(({ x0, layers, turn, beads, name }) => (
+				<g>
+					<text class="os" x={x0} y="20">
+						{name}
+					</text>
+					<text class="count" x={x0 + UP + 3} y="20" text-anchor="end">
+						{beads.length}
+					</text>
+					{layers.map((layer) => (
+						<g>
+							<rect class="layer" x={x0} y={layer.y} width={COL} height={layer.h} />
+							<text class="label" x={x0 + 7} y={layer === vfs || layer === group ? layer.y + HEAD / 2 + 1 : centre(layer) + 1}>
+								{layer.label}
+							</text>
+						</g>
+					))}
+					<rect class="disk" x={x0} y={diskY} width={COL} height={ROW} />
+					<text class="disk-label" x={x0 + 7} y={diskY + ROW / 2 + 1}>
+						disk
+					</text>
+				</g>
+			))
+		}
+
+		{
+			CELLS.map((cell, i) => {
+				const x = PAD + i * (CELL_W + 4);
+				return (
+					<g>
+						<rect class="cache" x={x} y={cacheY} width={CELL_W} height="18" />
+						<text class="cache-name" x={x + CELL_W / 2} y={cacheY + 10} text-anchor="middle">
+							{cell}
+						</text>
+					</g>
+				);
+			})
+		}
+
+		{
+			FILTERS.map((filter, i) => (
+				<g class:list={['filter', { named: filter.named }]}>
+					{i > 0 && <path class="sep" d={`M${WX + PAD} ${filterY(i)}H${WX + COL - PAD}`} />}
+					{filter.named && <rect class="mark" x={WX + PAD} y={filterY(i) + 2} width="3" height={FILTER - 4} />}
+					<text class="fname" x={WX + PAD + 7} y={filterY(i) + FILTER / 2 + 1}>
+						{filter.name}
+					</text>
+				</g>
+			))
+		}
+
+		{
+			sides.map(({ x0, turn, beads }) => (
+				<g>
+					<path class="path" d={loop(x0, turn)} />
+					<path class="head" d={arrow(x0 + DOWN, arrowY, 1)} />
+					<path class="head" d={arrow(x0 + UP, arrowY, -1)} />
+					{beads.flatMap((y) => [DOWN, UP].map((x) => <rect class="bead" x={x0 + x - 3.5} y={y - 3.5} width="7" height="7" />))}
+				</g>
+			))
+		}
+	</svg>
+	<figcaption>{caption}</figcaption>
+</FigureFrame>
+
+<style>
+	.file-open-path {
+		max-width: 26rem;
+		margin-inline: auto;
+	}
+	svg {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+	text {
+		fill: var(--ink);
+		dominant-baseline: central;
+	}
+	.os {
+		font-weight: 600;
+		font-size: 13px;
+		dominant-baseline: alphabetic;
+	}
+	.count {
+		font-weight: 600;
+		font-size: 20px;
+		font-variant-numeric: tabular-nums;
+		dominant-baseline: alphabetic;
+	}
+	.layer {
+		fill: var(--paper);
+		stroke: var(--ink);
+		stroke-width: 1;
+	}
+	.disk {
+		fill: var(--surface);
+		stroke: none;
+	}
+	.label {
+		font-size: 12px;
+		font-weight: 600;
+	}
+	.disk-label {
+		fill: var(--muted);
+		font-size: 12px;
+		font-weight: 600;
+	}
+	.cache {
+		fill: var(--tint-accent-strong);
+	}
+	.cache-name {
+		font-size: 10px;
+	}
+	.sep {
+		stroke: var(--rule);
+		stroke-width: 1;
+	}
+	.fname {
+		font-family: var(--font-code), monospace;
+		font-size: 10px;
+	}
+	.named .fname {
+		font-weight: 700;
+	}
+	.mark {
+		fill: var(--amber);
+	}
+	.path {
+		fill: none;
+		stroke: var(--accent);
+		stroke-width: 3;
+	}
+	.head {
+		fill: var(--accent);
+	}
+	.bead {
+		fill: var(--paper);
+		stroke: var(--accent);
+		stroke-width: 2;
+	}
+	figcaption {
+		margin-top: 0.75rem;
+	}
+</style>

@@ -1,0 +1,110 @@
+---
+import FigureFrame from './FigureFrame.astro';
+import linuxFiles from '../../docs/outlines/what-is-linux-bench/results/linux/files.csv?raw';
+import windowsFiles from '../../docs/outlines/what-is-linux-bench/results/windows/files.csv?raw';
+
+interface Props {
+	caption?: string;
+}
+
+const { caption } = Astro.props;
+
+// The CSVs mix quoted rows written by R with bare rows appended by the shell for `tar`, so quotes are stripped per cell.
+const parse = (text: string) => {
+	const [head, ...lines] = text.trim().split(/\r?\n/).map((line) => line.split(',').map((cell) => cell.replace(/"/g, '')));
+	return lines.map((cells) => Object.fromEntries(head.map((key, i) => [key, cells[i]])));
+};
+const runs = [...parse(linuxFiles), ...parse(windowsFiles)];
+
+// The median of the three runs: Dev Drive untar ran 3.7 s, 3.8 s and 7.3 s, and a mean would carry the slow run into
+// the bar. The spread is not drawn; next to a 27-fold gap it says nothing the reader needs.
+const median = (config: string, step: string) => {
+	const values = runs.filter((run) => run.label === config && run.step === step).map((run) => Number(run.seconds));
+	if (values.length !== 3 || values.some(Number.isNaN)) throw new Error(`預期三次量測：${config} ${step}`);
+	return values.sort((a, b) => a - b)[1];
+};
+
+// Only the three steps the section opens with: unpacking a dataset, and copying or deleting a project folder. The other
+// steps, tmpfs, the Defender exclusion and the Explorer copy are discussed in the text and measured in the CSVs, but
+// none of them changes what this figure shows: NTFS far behind ext4, and Dev Drive between the two.
+const CONFIGS = [
+	['linux-ext4', 'ext4'],
+	['win-ntfs', 'NTFS'],
+	['win-devdrive', 'Dev Drive'],
+];
+const groups = [
+	['copy', '複製'],
+	['delete', '刪除'],
+	['untar', 'tar 解壓'],
+].map(([step, title]) => ({ title, rows: CONFIGS.map(([config, label]) => ({ label, seconds: median(config, step) })) }));
+
+// One axis for every step, so ext4 stays a sliver beside NTFS, which is the size of the gap. The axis ends at the
+// smallest round number above the longest bar, with ticks at whole multiples of a power of ten so none has a
+// decimal; the last tick need not fall on the end.
+const top = Math.max(...groups.flatMap((group) => group.rows.map((row) => row.seconds)));
+const magnitude = 10 ** Math.floor(Math.log10(top));
+const limit = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((s) => s * magnitude >= top)! * magnitude;
+const tickStep = [1, 2, 5].map((s) => s * magnitude).find((s) => limit / s <= 3)!;
+const ticks = Array.from({ length: Math.floor(limit / tickStep) + 1 }, (_, i) => Number((i * tickStep).toPrecision(3)));
+const at = (seconds: number) => `${((100 * seconds) / limit).toFixed(3)}%`;
+
+// Two decimals under 10 s and one above, so every value is four characters wide.
+const format = (seconds: number) => seconds.toFixed(seconds < 10 ? 2 : 1);
+
+const ratio = median('win-ntfs', 'copy') / median('linux-ext4', 'copy');
+---
+
+<FigureFrame class="file-bench" label="複製、刪除與 tar 解壓 50,000 個小檔案的耗時，以同一個軸比較 Ubuntu 的 ext4、Windows 的 NTFS 與 Dev Drive。">
+	{
+		groups.map((group) => (
+			<div class="group">
+				<h4>{group.title}</h4>
+				{group.rows.map((row) => (
+					<div class="row">
+						<span>{row.label}</span>
+						<div class="track" aria-hidden="true">
+							<i style={{ width: at(row.seconds) }} />
+						</div>
+						<output>{format(row.seconds)}</output>
+					</div>
+				))}
+			</div>
+		))
+	}
+	<div class="row scale" aria-hidden="true">
+		<span />
+		<div>
+			{ticks.map((tick, i) => (
+				<span class:list={[{ end: tick === limit }]} style={{ left: at(tick) }}>{i === ticks.length - 1 ? `${tick} s` : tick}</span>
+			))}
+		</div>
+		<span />
+	</div>
+	<p class="verdict"><strong>{ratio.toFixed(0)}×</strong> <span>copy: NTFS ÷ ext4</span></p>
+	{caption && <figcaption>{caption}</figcaption>}
+</FigureFrame>
+
+<style>
+	.file-bench { border-top: 1px solid var(--ink); }
+	.file-bench h4 { margin: 0.9rem 0 0.25rem; font: 700 0.9rem var(--font-gothic); }
+	.file-bench .row {
+		display: grid;
+		grid-template-columns: 5rem minmax(0, 1fr) 2.6rem;
+		align-items: center;
+		gap: 0.75rem;
+		font-size: 0.85rem;
+		line-height: 1.75;
+	}
+	.file-bench .row > span { white-space: nowrap; color: var(--muted); }
+	.file-bench output { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+	.file-bench .track { height: 0.55rem; }
+	.file-bench .track i { display: block; height: 100%; background: color-mix(in srgb, var(--muted) 60%, transparent); }
+	.file-bench .scale { margin-top: 0.6rem; color: var(--muted); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+	.file-bench .scale div { position: relative; height: 1.3em; border-top: 1px solid var(--rule); }
+	.file-bench .scale div span { position: absolute; top: 0.1rem; transform: translateX(-50%); white-space: nowrap; }
+	.file-bench .scale div span:first-child { transform: none; }
+	.file-bench .scale div span.end { transform: translateX(-100%); }
+	.file-bench .verdict { display: flex; align-items: baseline; gap: 0.6rem; margin: 1.25rem 0 0; }
+	.file-bench .verdict span { color: var(--muted); font-weight: 600; }
+	.file-bench figcaption { color: var(--muted); font: 0.8rem/1.5 var(--font-gothic); margin-top: 0.65rem; }
+</style>

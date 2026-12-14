@@ -1,0 +1,474 @@
+---
+import FigureFrame from './FigureFrame.astro';
+import {
+	AXIS_X0,
+	BOX_W,
+	CHILD_PAGE_X,
+	CHILD_X,
+	DISK_W,
+	DISK_X,
+	END,
+	FORK,
+	frameAt,
+	PAGE_H,
+	PAGE_W,
+	PAGES,
+	PARENT_PAGE_X,
+	PARENT_X,
+	pageY,
+	WRITTEN,
+	axisX,
+} from '../lib/figures/processSpawn';
+
+interface Props {
+	caption?: string;
+}
+
+const { caption } = Astro.props;
+
+// The markup is the last frame, so the figure reads correctly before the script runs or without it.
+const last = frameAt(END);
+const LANES = [
+	{ key: 'fork', name: 'fork()', system: 'Linux', y: 0 },
+	{ key: 'spawn', name: 'CreateProcess()', system: 'Windows', y: 152 },
+] as const;
+const BOX_Y = 22;
+const BOX_H = 110;
+const STRIP = [
+	{ key: 'fork', name: 'fork()', y: 312, ready: axisX(FORK.ready) },
+	{ key: 'spawn', name: 'CreateProcess()', y: 334, ready: axisX(END) },
+] as const;
+const HEIGHT = 346;
+const rowMid = (row: number) => pageY(row) + PAGE_H / 2;
+const COPY_MID = (PARENT_PAGE_X + PAGE_W + CHILD_PAGE_X) / 2;
+---
+
+<FigureFrame
+	class="process-spawn"
+	label="一個行程建立另一個行程的兩種方式，時間為示意。上方 fork()：子行程與父行程共用記憶體頁，只複製被寫入的一頁，很快就緒。下方 CreateProcess()：子行程從磁碟載入 code 與 lib，再經由連線逐頁接收父行程的 data，較晚才就緒。"
+>
+	<div class="actions">
+		<button type="button" data-play aria-pressed="false">Play</button>
+		<button type="button" data-step>Step</button>
+		<button type="button" data-reset>Reset</button>
+	</div>
+
+	<svg viewBox={`0 0 360 ${HEIGHT}`} aria-hidden="true">
+		<defs>
+			<marker id="process-spawn-tip" viewBox="0 0 6 6" refX="6" refY="3" markerWidth="6" markerHeight="6" orient="auto">
+				<path class="tip" d="M0 0L6 3L0 6Z" />
+			</marker>
+			<marker id="process-spawn-copy-tip" viewBox="0 0 6 6" refX="6" refY="3" markerWidth="6" markerHeight="6" orient="auto">
+				<path class="copy-tip" d="M0 0L6 3L0 6Z" />
+			</marker>
+		</defs>
+		<path class="rule" d={`M0 ${LANES[1].y - 10}H360M0 ${HEIGHT - 52}H360`} />
+		{
+			LANES.map((lane) => (
+				<g transform={`translate(0 ${lane.y})`} data-lane={lane.key}>
+					<text class="name" x="4" y="14">
+						{lane.name}
+					</text>
+					<text class="system" x="356" y="14" text-anchor="end">
+						{lane.system}
+					</text>
+
+					<rect class="box" x={PARENT_X} y={BOX_Y} width={BOX_W} height={BOX_H} />
+					<text class="tag" x={PARENT_X + 8} y={BOX_Y + 15}>
+						parent
+					</text>
+					{PAGES.map((label, row) => (
+						<g class="page">
+							<rect x={PARENT_PAGE_X} y={pageY(row)} width={PAGE_W} height={PAGE_H} />
+							{label && (
+								<text x={PARENT_PAGE_X + 5} y={pageY(row) + 11}>
+									{label}
+								</text>
+							)}
+						</g>
+					))}
+
+					<g class="child" data-child data-ready={last[lane.key].ready || undefined}>
+						<rect class="box" x={CHILD_X} y={BOX_Y} width={BOX_W} height={BOX_H} />
+						<text class="tag" x={CHILD_X + 8} y={BOX_Y + 15}>
+							child
+						</text>
+						{PAGES.map((_, row) => (
+							<rect
+								class="slot"
+								data-slot={row}
+								x={CHILD_PAGE_X}
+								y={pageY(row)}
+								width={PAGE_W}
+								height={PAGE_H}
+							/>
+						))}
+					</g>
+
+					{lane.key === 'fork' &&
+						last.fork.shares.map((share, row) => (
+							<path
+								class="share"
+								data-share={row}
+								marker-end="url(#process-spawn-tip)"
+								d={`M${CHILD_PAGE_X} ${rowMid(row)}H${share.x}`}
+								style={`opacity: ${share.opacity}`}
+							/>
+						))}
+					{lane.key === 'fork' && (
+						<g class="moving" data-page={WRITTEN} transform={`translate(${last.fork.copy.x} 0)`} data-landed>
+							<rect x="0" y={pageY(WRITTEN)} width={PAGE_W} height={PAGE_H} />
+						</g>
+					)}
+					{lane.key === 'fork' && (
+						// Once the page has landed, an arrow runs the other way from the shared ones, parent to child, and
+						// carries the label: what the child holds is a copy, not the parent's page.
+						<g class="copy-note" data-copy-note>
+							<path
+								marker-end="url(#process-spawn-copy-tip)"
+								d={`M${PARENT_PAGE_X + PAGE_W} ${rowMid(WRITTEN)}H${CHILD_PAGE_X}`}
+							/>
+							<rect x={COPY_MID - 18} y={pageY(WRITTEN)} width="36" height={PAGE_H} />
+							<text x={COPY_MID} y={pageY(WRITTEN) + 11} text-anchor="middle">
+								copy
+							</text>
+						</g>
+					)}
+
+					{lane.key === 'spawn' && (
+						<>
+							<rect class="disk" x={DISK_X} y={pageY(0) + 1} width={DISK_W} height={pageY(1) + PAGE_H - pageY(0) - 2} />
+							<text class="tag" x={DISK_X + DISK_W / 2} y={pageY(0) + 19} text-anchor="middle">
+								disk
+							</text>
+							<path
+								class="link"
+								d={`M${PARENT_X + BOX_W} ${pageY(2) - 1}H${CHILD_X}M${PARENT_X + BOX_W} ${pageY(4) + PAGE_H + 1}H${CHILD_X}`}
+							/>
+						</>
+					)}
+					{lane.key === 'spawn' &&
+						last.spawn.pages.map((page, row) => (
+							<g class="moving" data-page={row} transform={`translate(${page.x} 0)`} data-landed>
+								<rect x="0" y={pageY(row)} width={PAGE_W} height={PAGE_H} />
+								{PAGES[row] && (
+									<text x="5" y={pageY(row) + 11}>
+										{PAGES[row]}
+									</text>
+								)}
+							</g>
+						))}
+				</g>
+			))
+		}
+
+		<rect
+			class="gap"
+			data-gap
+			x={STRIP[0].ready}
+			y={STRIP[1].y - 7}
+			width={STRIP[1].ready - STRIP[0].ready}
+			height="14"
+		/>
+		{
+			STRIP.map((row) => (
+				<g data-bar={row.key}>
+					<text class="system" x="4" y={row.y + 4}>
+						{row.name}
+					</text>
+					<path class="bar" d={`M${AXIS_X0} ${row.y}H${last[row.key].bar}`} />
+					<g class="ready" data-ready-mark>
+						<path d={`M${row.ready} ${row.y - 7}V${row.y + 7}`} />
+						<text x={row.ready + 5} y={row.y + 4}>
+							ready
+						</text>
+					</g>
+				</g>
+			))
+		}
+		<path class="guide" data-guide d={`M${STRIP[0].ready} ${STRIP[0].y + 7}V${STRIP[1].y + 7}`} />
+	</svg>
+
+	<p class="sr-only" aria-live="polite" data-status></p>
+	{caption && <figcaption>{caption}</figcaption>}
+</FigureFrame>
+
+<style>
+	.process-spawn {
+		max-width: 30rem;
+		margin-inline: auto;
+	}
+	svg {
+		display: block;
+		width: 100%;
+		height: auto;
+		overflow: visible;
+	}
+	svg text {
+		fill: var(--ink);
+		font-family: var(--font-ui), sans-serif;
+		font-size: 12px;
+		font-weight: 500;
+	}
+	svg .name {
+		font-family: var(--font-code), monospace;
+		font-size: 13px;
+		font-weight: 700;
+	}
+	svg .system,
+	svg .tag {
+		fill: var(--muted);
+		font-weight: 600;
+	}
+	.rule {
+		fill: none;
+		stroke: var(--rule);
+	}
+	.box {
+		fill: none;
+		stroke: var(--ink);
+	}
+	/* A child still being built is drawn dashed; the solid outline is the moment it can run. */
+	.child .box {
+		stroke-dasharray: 4 3;
+	}
+	.child[data-ready] .box {
+		stroke-dasharray: none;
+	}
+	.page rect {
+		fill: var(--surface);
+	}
+	.slot {
+		fill: none;
+		stroke: var(--rule);
+		stroke-dasharray: 2 2;
+	}
+	.slot[data-writing] {
+		stroke: var(--accent);
+		stroke-dasharray: none;
+	}
+	.share {
+		fill: none;
+		stroke: var(--muted);
+	}
+	.tip {
+		fill: var(--muted);
+	}
+	.copy-note path {
+		fill: none;
+		stroke: var(--accent);
+	}
+	.copy-tip {
+		fill: var(--accent);
+	}
+	/* The paper behind the label breaks the line, so the word sits in the arrow rather than on top of it. */
+	.copy-note rect {
+		fill: var(--paper);
+	}
+	.copy-note text {
+		fill: var(--accent);
+		font-weight: 600;
+	}
+	.disk {
+		fill: none;
+		stroke: var(--muted);
+	}
+	.link {
+		fill: none;
+		stroke: var(--muted);
+		stroke-dasharray: 4 3;
+	}
+	.moving rect {
+		fill: var(--tint-accent-strong);
+		stroke: var(--accent);
+	}
+	/* Every page that had to be copied keeps a tint, so the two children show how much was copied. */
+	.moving[data-landed] rect {
+		fill: var(--tint-accent);
+	}
+	.bar {
+		fill: none;
+		stroke: var(--ink);
+		stroke-width: 6;
+	}
+	.ready path {
+		stroke: var(--ink);
+		stroke-width: 2;
+	}
+	.ready text {
+		fill: var(--muted);
+	}
+	.guide {
+		fill: none;
+		stroke: var(--muted);
+		stroke-dasharray: 2 2;
+	}
+	.gap {
+		fill: var(--tint-accent-strong);
+	}
+	[data-off] {
+		visibility: hidden;
+	}
+	figcaption {
+		margin-top: 0.75rem;
+	}
+</style>
+
+<script>
+	import { playOnceInView } from '../lib/figures/autoplay';
+	import { END, EVENTS, FINAL_NARRATION, frameAt, HOLDS, pageY, PAGE_H, CHILD_PAGE_X, WRITTEN, type Frame } from '../lib/figures/processSpawn';
+
+	// One schematic unit per 0.8 s: about seven seconds in all, slow enough to see the one copied page move.
+	const UNIT_MS = 800;
+	const HOLD_MS = 1200;
+
+	function setupProcessSpawn() {
+		for (const figure of document.querySelectorAll<HTMLElement>('.process-spawn')) {
+			if (figure.dataset.ready) continue;
+			figure.dataset.ready = 'true';
+
+			const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+			// The `!` are safe: the markup holds every element asked for here.
+			const play = figure.querySelector<HTMLButtonElement>('[data-play]')!;
+			const step = figure.querySelector<HTMLButtonElement>('[data-step]')!;
+			const reset = figure.querySelector<HTMLButtonElement>('[data-reset]')!;
+			const status = figure.querySelector<HTMLElement>('[data-status]')!;
+			const lane = (key: string) => figure.querySelector<SVGGElement>(`[data-lane="${key}"]`)!;
+			const bar = (key: string) => figure.querySelector<SVGGElement>(`[data-bar="${key}"]`)!;
+			const parts = (['fork', 'spawn'] as const).map((key) => ({
+				key,
+				child: lane(key).querySelector<SVGGElement>('[data-child]')!,
+				pages: [...lane(key).querySelectorAll<SVGGElement>('.moving')],
+				bar: bar(key).querySelector<SVGPathElement>('.bar')!,
+				barStart: bar(key).querySelector('.bar')!.getAttribute('d')!.split('H')[0],
+				mark: bar(key).querySelector<SVGGElement>('[data-ready-mark]')!,
+			}));
+			const shares = [...figure.querySelectorAll<SVGPathElement>('[data-share]')];
+			const written = lane('fork').querySelector<SVGRectElement>(`[data-slot="${WRITTEN}"]`)!;
+			const guide = figure.querySelector<SVGPathElement>('[data-guide]')!;
+			const gap = figure.querySelector<SVGRectElement>('[data-gap]')!;
+			const copyNote = figure.querySelector<SVGGElement>('[data-copy-note]')!;
+
+			let time = 0;
+			let playing = false;
+			let hold = 0;
+			let frame = 0;
+			let last = 0;
+			let phase = 0;
+
+			const placePage = (node: SVGGElement, page: Frame['fork']['copy']) => {
+				node.setAttribute('transform', `translate(${page.x} 0)`);
+				node.style.opacity = String(page.opacity);
+				node.toggleAttribute('data-landed', page.landed);
+			};
+
+			const draw = (announce: boolean) => {
+				const f = frameAt(time);
+				const lanes = [f.fork, f.spawn];
+				parts.forEach((part, i) => {
+					part.child.style.opacity = String(lanes[i].child);
+					part.child.toggleAttribute('data-ready', lanes[i].ready);
+					part.bar.setAttribute('d', `${part.barStart}H${lanes[i].bar}`);
+					part.mark.toggleAttribute('data-off', !lanes[i].ready);
+				});
+				placePage(parts[0].pages[0], f.fork.copy);
+				f.spawn.pages.forEach((page, row) => placePage(parts[1].pages[row], page));
+				shares.forEach((line, row) => {
+					const y = pageY(row) + PAGE_H / 2;
+					line.setAttribute('d', `M${CHILD_PAGE_X} ${y}H${f.fork.shares[row].x}`);
+					line.style.opacity = String(f.fork.shares[row].opacity);
+				});
+				written.toggleAttribute('data-writing', f.fork.writing && !f.fork.copy.landed);
+				guide.toggleAttribute('data-off', !f.guide);
+				gap.toggleAttribute('data-off', !f.gap);
+				copyNote.toggleAttribute('data-off', !f.fork.copy.landed);
+
+				play.setAttribute('aria-pressed', String(playing));
+				play.textContent = playing ? 'Pause' : 'Play';
+				step.disabled = time >= END;
+				reset.disabled = time === 0 && !playing;
+				if (announce && f.phase !== phase) status.textContent = f.narration;
+				phase = f.phase;
+			};
+
+			const stop = () => {
+				cancelAnimationFrame(frame);
+				frame = 0;
+				last = 0;
+			};
+			const tick = (now: number) => {
+				frame = 0;
+				if (!playing || document.hidden) return (last = 0);
+				const elapsed = last ? now - last : 0;
+				last = now;
+				if (hold > 0) hold -= elapsed;
+				else {
+					const before = time;
+					time = Math.min(END, time + elapsed / UNIT_MS);
+					const rest = HOLDS.find((event) => before < event && time >= event);
+					if (rest !== undefined) {
+						time = rest;
+						hold = HOLD_MS;
+					}
+				}
+				if (time >= END) playing = false;
+				draw(true);
+				if (playing) frame = requestAnimationFrame(tick);
+			};
+			const resume = () => {
+				stop();
+				if (playing && !document.hidden) frame = requestAnimationFrame(tick);
+			};
+			const jump = (to: number, announce: boolean) => {
+				playing = false;
+				stop();
+				time = to;
+				draw(announce);
+			};
+
+			const start = () => {
+				if (reduced.matches) {
+					jump(END, false);
+					status.textContent = FINAL_NARRATION;
+					return;
+				}
+				if (time >= END) time = 0;
+				hold = 0;
+				playing = true;
+				draw(true);
+				resume();
+			};
+			play.addEventListener('click', () => (playing ? jump(time, true) : start()));
+			step.addEventListener('click', () => jump(EVENTS.find((event) => event > time) ?? END, true));
+			reset.addEventListener('click', () => jump(reduced.matches ? END : 0, true));
+
+			// A reader who has already stepped through it keeps their place.
+			const stopWaiting = playOnceInView(figure, () => {
+				if (time === 0 && !playing) start();
+			});
+			const onMotion = () => jump(reduced.matches ? END : 0, false);
+			// Paper gets the conclusion, not whatever frame the reader left the figure on.
+			const onPrint = () => jump(END, false);
+			document.addEventListener('visibilitychange', resume);
+			reduced.addEventListener('change', onMotion);
+			window.addEventListener('beforeprint', onPrint);
+			document.addEventListener(
+				'astro:before-swap',
+				() => {
+					stop();
+					stopWaiting();
+					document.removeEventListener('visibilitychange', resume);
+					reduced.removeEventListener('change', onMotion);
+					window.removeEventListener('beforeprint', onPrint);
+				},
+				{ once: true },
+			);
+
+			// Without motion there is nothing to watch, so the figure opens on its conclusion.
+			jump(reduced.matches ? END : 0, false);
+		}
+	}
+
+	setupProcessSpawn();
+	document.addEventListener('astro:page-load', setupProcessSpawn);
+</script>

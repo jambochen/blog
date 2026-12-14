@@ -281,8 +281,21 @@ kbd {
 	visibility: hidden;
 }
 
+.prose figure {
+	margin-inline: 0;
+}
+
 .prose figcaption {
 	text-align: left;
+}
+
+/* A picture written straight into a post takes the caption of the interactive figures, which set theirs in
+   FigureFrame; the components keep their own. */
+.prose figure:has(> img) > figcaption {
+	margin-top: 0.75rem;
+	font-family: var(--font-ui), var(--font-gothic), sans-serif;
+	font-size: 0.9rem;
+	line-height: 1.5;
 }
 
 .prose table {

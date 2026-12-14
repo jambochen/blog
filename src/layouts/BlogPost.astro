@@ -1,6 +1,7 @@
 ---
 import type { MarkdownHeading } from 'astro';
 import DangoFamily from '../components/DangoFamily.astro';
+import ImageZoom from '../components/ImageZoom.astro';
 import MermaidDiagrams from '../components/MermaidDiagrams.astro';
 import PostHeader from '../components/PostHeader.astro';
 import PostOutline from '../components/PostOutline.astro';
@@ -69,6 +70,7 @@ const structuredData = {
 		</div>
 	</article>
 	<XrefPreview />
+	<ImageZoom />
 
 	{
 		(next || previous || continues) && (

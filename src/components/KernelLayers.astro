@@ -1,0 +1,189 @@
+---
+import FigureFrame from './FigureFrame.astro';
+
+interface Props {
+	caption: string;
+}
+
+const { caption } = Astro.props;
+
+const WIDTH = 340;
+const X0 = 70;
+const W = 266;
+const ROW = 26;
+const GAP = 22;
+const ROWS = { apps: 10, userland: 10 + ROW + GAP, kernel: 10 + 2 * (ROW + GAP) };
+// The hardware sits closer under the kernel, and only this gap carries lines: nothing else reaches the hardware.
+const HW_Y = ROWS.kernel + ROW + 18;
+const HEIGHT = HW_Y + ROW + 4;
+
+// Weights size each box to its label, so a long name such as `package manager` still fits.
+const cells = (labels: string[], gap: number, weights = labels.map(() => 1)) => {
+	const unit = (W - gap * (labels.length - 1)) / weights.reduce((a, b) => a + b, 0);
+	let x = X0;
+	return labels.map((label, i) => {
+		const cell = { label, x, w: unit * weights[i] };
+		x += cell.w + gap;
+		return cell;
+	});
+};
+const apps = cells(['applications'], 0);
+const userland = cells(['shell', 'desktop', 'package manager'], 8, [2, 2.4, 3.6]);
+const hardware = cells(['CPU', 'memory', 'disk', 'GPU'], 6);
+
+// The system call runs down the gap between two userland boxes, so it reads as passing them by, not through them.
+const CALL_X = userland[0].x + userland[0].w + 4;
+const callTop = ROWS.apps + ROW;
+const callEnd = ROWS.kernel;
+
+const OUTLINE = { x: X0 - 6, y: ROWS.userland - 8, w: W + 10, h: ROWS.kernel + ROW + 8 - (ROWS.userland - 8) };
+const mid = (y: number) => y + ROW / 2;
+// Apps run in userland too, so one bracket spans both rows; only the lower row comes with the distribution.
+const USER_SPAN = { top: ROWS.apps, bottom: ROWS.userland + ROW };
+const BRACKET_X = X0 - 14;
+const LAYERS = [
+	{ name: 'userland', y: (USER_SPAN.top + USER_SPAN.bottom) / 2 },
+	{ name: 'hardware', y: mid(HW_Y) },
+];
+---
+
+<FigureFrame
+	class="kernel-layers"
+	label="作業系統的分層。最下層是硬體：CPU、記憶體、硬碟與顯示卡，只有內核直接連到硬體。內核之上是使用者空間，分成兩列：上列是 applications，即使用者安裝的 app，下列是隨系統附上的命令列、桌面與套件管理工具；內核與下列的工具合起來是一個發行版。app 以系統呼叫請內核代辦。"
+>
+	<svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} aria-hidden="true">
+		{
+			LAYERS.map(({ name, y }) => (
+				<text class="layer-name" x="0" y={y}>
+					{name}
+				</text>
+			))
+		}
+
+		<path class="bracket" d={`M${BRACKET_X + 5} ${USER_SPAN.top}H${BRACKET_X}V${USER_SPAN.bottom}H${BRACKET_X + 5}`} />
+
+		<rect class="outline" x={OUTLINE.x} y={OUTLINE.y} width={OUTLINE.w} height={OUTLINE.h} />
+		<rect class="tag-bg" x={OUTLINE.x + OUTLINE.w - 82} y={OUTLINE.y - 7} width="74" height="14" />
+		<text class="tag" x={OUTLINE.x + OUTLINE.w - 12} y={OUTLINE.y} text-anchor="end">distribution</text>
+
+		{
+			[...apps.map((c) => ({ ...c, y: ROWS.apps })), ...userland.map((c) => ({ ...c, y: ROWS.userland }))].map(({ label, x, w, y }) => (
+				<g>
+					<rect class="box" x={x} y={y} width={w} height={ROW} />
+					<text class="label" x={x + w / 2} y={mid(y)} text-anchor="middle">
+						{label}
+					</text>
+				</g>
+			))
+		}
+
+		<rect class="kernel" x={X0} y={ROWS.kernel} width={W} height={ROW} />
+		<text class="kernel-label" x={X0 + W / 2} y={mid(ROWS.kernel)} text-anchor="middle">
+			kernel
+		</text>
+
+		{
+			hardware.map(({ label, x, w }) => (
+				<g>
+					<path class="wire" d={`M${x + w / 2} ${ROWS.kernel + ROW}V${HW_Y}`} />
+					<rect class="hw" x={x} y={HW_Y} width={w} height={ROW} />
+					<text class="hw-label" x={x + w / 2} y={mid(HW_Y)} text-anchor="middle">
+						{label}
+					</text>
+				</g>
+			))
+		}
+
+		<path class="call" d={`M${CALL_X} ${callTop}V${callEnd - 7}`} />
+		<path class="head" d={`M${CALL_X - 5} ${callEnd - 9}L${CALL_X} ${callEnd - 1}L${CALL_X + 5} ${callEnd - 9}Z`} />
+		<text class="call-label" x={CALL_X + 7} y={ROWS.userland + ROW + GAP / 2}>
+			syscall
+		</text>
+	</svg>
+	<figcaption>{caption}</figcaption>
+</FigureFrame>
+
+<style>
+	.kernel-layers {
+		max-width: 26rem;
+		margin-inline: auto;
+	}
+	svg {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+	text {
+		fill: var(--ink);
+		dominant-baseline: central;
+		text-transform: uppercase;
+	}
+	.layer-name {
+		fill: var(--muted);
+		font-size: 11px;
+		font-weight: 600;
+	}
+	.box {
+		fill: var(--paper);
+		stroke: var(--ink);
+		stroke-width: 1;
+	}
+	.label {
+		font-size: 12px;
+		font-weight: 600;
+	}
+	.kernel {
+		fill: var(--ink);
+	}
+	.kernel-label {
+		fill: var(--paper);
+		font-size: 12px;
+		font-weight: 600;
+	}
+	.hw {
+		fill: var(--surface);
+	}
+	.hw-label {
+		fill: var(--muted);
+		font-size: 11px;
+		font-weight: 600;
+	}
+	.wire {
+		stroke: var(--ink);
+		stroke-width: 1.5;
+	}
+	.bracket {
+		fill: none;
+		stroke: var(--muted);
+		stroke-width: 1;
+	}
+	.outline {
+		fill: none;
+		stroke: var(--muted);
+		stroke-width: 1;
+		stroke-dasharray: 4 3;
+	}
+	.tag-bg {
+		fill: var(--paper);
+	}
+	.tag {
+		fill: var(--muted);
+		font-size: 11px;
+		font-weight: 600;
+	}
+	.call {
+		stroke: var(--accent);
+		stroke-width: 3;
+	}
+	.head {
+		fill: var(--accent);
+	}
+	.call-label {
+		fill: var(--accent);
+		font-size: 11px;
+		font-weight: 600;
+	}
+	figcaption {
+		margin-top: 0.75rem;
+	}
+</style>

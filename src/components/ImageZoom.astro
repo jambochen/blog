@@ -1,0 +1,75 @@
+<dialog class="image-zoom" aria-label="放大的圖片"></dialog>
+
+<style>
+	.image-zoom {
+		max-width: calc(100vw - 2rem);
+		max-height: calc(100vh - 2rem);
+		padding: 0;
+		border: 1px solid var(--rule);
+		background: var(--paper);
+		overflow: auto;
+		cursor: zoom-out;
+	}
+	.image-zoom::backdrop {
+		background: rgb(0 0 0 / 0.6);
+	}
+	/* The image is created when the dialog opens, so it does not carry this component's scoping attribute. */
+	.image-zoom :global(img) {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+	:global(.image-open) {
+		all: unset;
+		display: block;
+		width: fit-content;
+		max-width: 100%;
+		cursor: zoom-in;
+	}
+	:global(.image-open:focus-visible) {
+		outline: 2px solid var(--accent);
+		outline-offset: 4px;
+	}
+</style>
+
+<script>
+	// The layout renders the dialog before this script runs.
+	const dialog = document.querySelector<HTMLDialogElement>('.image-zoom')!;
+	dialog.addEventListener('click', () => dialog.close());
+
+	// The page loads the srcset candidate that fits the column, which on a phone is far smaller than the original.
+	function largest(img: HTMLImageElement) {
+		const candidates = img.srcset
+			.split(',')
+			.map((entry) => entry.trim().split(/\s+/))
+			.filter(([, size]) => size?.endsWith('w'))
+			.map(([src, size]) => ({ src, width: parseInt(size) }));
+		const best = candidates.sort((a, b) => b.width - a.width)[0];
+		return best && best.width > img.naturalWidth ? best : { src: img.currentSrc || img.src, width: img.naturalWidth };
+	}
+
+	// An image already shown at its full size would open to the same picture, so only shrunk ones get the button.
+	function offerZoom(img: HTMLImageElement) {
+		const full = largest(img);
+		if (full.width <= img.clientWidth * 1.2) return;
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.className = 'image-open';
+		button.title = '點擊放大';
+		img.replaceWith(button);
+		button.append(img);
+		button.addEventListener('click', () => {
+			const large = new Image();
+			large.src = full.src;
+			large.alt = img.alt;
+			dialog.style.width = `${full.width}px`;
+			dialog.replaceChildren(large);
+			dialog.showModal();
+		});
+	}
+
+	for (const img of document.querySelectorAll<HTMLImageElement>('.prose img:not(a img)')) {
+		if (img.complete && img.naturalWidth) offerZoom(img);
+		else img.addEventListener('load', () => offerZoom(img), { once: true });
+	}
+</script>

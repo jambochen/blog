@@ -3,6 +3,7 @@ import { loopAt, nextStep, STEPS } from './agentLoop.ts';
 import { add, CAPACITY, type Context, initialContext, newChat, usedPercent } from './contextWindow.ts';
 import { append, appendStrip, canAppend, initialVector, preallocStrip, type Vector } from './growingVector.ts';
 import { FILE_COUNTS, finish, laneAt, raceEnd, speedupLabel } from './parallelRace.ts';
+import { CHILD_PAGE_X, END, FORK, frameAt, WRITTEN } from './processSpawn.ts';
 import { revertTo } from './revertModes.ts';
 import { INITIAL, speedupLimit } from './speedupLimit.ts';
 
@@ -214,5 +215,36 @@ describe('revert modes', () => {
 			keep: [undefined, 'target', undefined, undefined, undefined],
 			added: '= tidy',
 		});
+	});
+});
+
+describe('process spawn', () => {
+	it('opens with only the parents: no child, no bar, nothing said', () => {
+		const frame = frameAt(0);
+		expect(frame.fork.child).toBe(0);
+		expect(frame.spawn.child).toBe(0);
+		expect(frame.fork.bar).toBe(frame.spawn.bar);
+		expect(frame.narration).toBe('');
+	});
+
+	it('readies the fork() child while CreateProcess() is still loading', () => {
+		const frame = frameAt(FORK.ready);
+		expect(frame.fork.ready).toBe(true);
+		expect(frame.spawn.ready).toBe(false);
+		expect(frame.spawn.pages.some((page) => !page.landed)).toBe(true);
+	});
+
+	it('copies only the written page into the fork() child and keeps the others shared', () => {
+		const { fork } = frameAt(END);
+		expect(fork.copy.landed).toBe(true);
+		fork.shares.forEach((share, row) => expect(share.opacity).toBe(row === WRITTEN ? 0 : 1));
+	});
+
+	it('ends with every CreateProcess() page in the child and its bar past the fork() bar', () => {
+		const { fork, spawn, gap } = frameAt(END);
+		expect(spawn.ready).toBe(true);
+		expect(spawn.pages.every((page) => page.landed && page.x === CHILD_PAGE_X)).toBe(true);
+		expect(spawn.bar).toBeGreaterThan(fork.bar);
+		expect(gap).toBe(true);
 	});
 });

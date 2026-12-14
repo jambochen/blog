@@ -1,0 +1,205 @@
+---
+import FigureFrame from './FigureFrame.astro';
+
+interface Props {
+	caption: string;
+}
+
+const { caption } = Astro.props;
+
+type Family = 'unix' | 'linux' | 'dos' | 'nt';
+type Lane = 'unix' | 'bsd' | 'gnu' | 'linux' | 'nt' | 'dos';
+
+// Each label sits just right of its node, so a lane's gap to the next lane still running at that row has to hold
+// the label: BSD to Linux holds Mac OS X, the GNU lane (reused by Android) to Linux holds Android, and NT to DOS
+// holds NT 3.1.
+const LANE_X: Record<Lane, number> = {
+	unix: 38,
+	bsd: 50,
+	gnu: 64,
+	linux: 122,
+	nt: 214,
+	dos: 264,
+};
+
+// `from` is the lane a branch leaves, or the lane that merges into this node; the joining line keeps the colour of
+// that lane, given in `fromFamily` when it differs from the node's.
+type Event = {
+	year?: number;
+	lane: Lane;
+	label: string;
+	family: Family;
+	from?: Lane;
+	fromFamily?: Family;
+	kind?: 'start' | 'merge';
+	strong?: boolean;
+};
+
+// A row without a year is the moment GNU and the kernel became one system.
+const ROWS: Event[][] = [
+	[{ year: 1969, lane: 'unix', label: 'Unix', family: 'unix' }],
+	[{ year: 1978, lane: 'bsd', label: 'BSD', family: 'unix', from: 'unix' }],
+	[{ year: 1981, lane: 'dos', label: 'MS-DOS', family: 'dos' }],
+	[{ year: 1983, lane: 'gnu', label: 'GNU', family: 'unix' }],
+	[{ year: 1985, lane: 'dos', label: 'Windows 1.0', family: 'dos' }],
+	[{ year: 1991, lane: 'linux', label: 'Linux kernel', family: 'linux', kind: 'start' }],
+	[{ lane: 'linux', label: 'Linux', family: 'linux', from: 'gnu', fromFamily: 'unix', kind: 'merge', strong: true }],
+	[{ year: 1993, lane: 'nt', label: 'NT 3.1', family: 'nt' }],
+	[{ year: 1995, lane: 'dos', label: 'Windows 95', family: 'dos' }],
+	[
+		{ year: 2001, lane: 'bsd', label: 'Mac OS X', family: 'unix' },
+		{ year: 2001, lane: 'nt', label: 'Windows XP', family: 'nt', from: 'dos', fromFamily: 'dos', strong: true },
+	],
+	[{ year: 2008, lane: 'gnu', label: 'Android', family: 'linux', from: 'linux' }],
+	[{ year: 2021, lane: 'nt', label: 'Windows 11', family: 'nt' }],
+];
+
+const ROW_H = 26;
+const TOP = 16;
+// Long gaps get a little more room, so 1995 to 2001 does not read as the same step as 1991 to 1993.
+const GAP = 10;
+const TAIL = 18;
+const LABEL_GAP = 9;
+
+const rowY: number[] = [];
+let y = TOP;
+let lastYear = 1969;
+for (const row of ROWS) {
+	const year = row[0].year;
+	if (year && year - lastYear >= 5) y += GAP;
+	rowY.push(y);
+	if (year) lastYear = year;
+	y += ROW_H;
+}
+const bottom = rowY.at(-1)! + TAIL;
+const height = bottom + 4;
+
+const nodes = ROWS.flatMap((row, i) => row.map((event) => ({ ...event, x: LANE_X[event.lane], y: rowY[i] })));
+const years = ROWS.map((row, i) => ({ year: row[0].year, y: rowY[i] })).filter((row) => row.year);
+const at = (label: string) => nodes.find((node) => node.label === label)!.y;
+
+// A joining line drops steeper the further it travels sideways, so it reaches its node almost vertically and stays
+// clear of the label beside the node.
+const bendFor = (from: Lane, to: Lane) => Math.max(18, Math.abs(LANE_X[from] - LANE_X[to]) * 0.6);
+
+type Run = { lane: Lane; from: number; to: number; family: Family; weight: 'thin' | 'normal' | 'heavy' };
+const runs: Run[] = [
+	{ lane: 'unix', from: at('Unix'), to: bottom, family: 'unix', weight: 'normal' },
+	{ lane: 'bsd', from: at('BSD'), to: bottom, family: 'unix', weight: 'normal' },
+	{ lane: 'gnu', from: at('GNU'), to: at('Linux') - bendFor('gnu', 'linux'), family: 'unix', weight: 'normal' },
+	{ lane: 'linux', from: at('Linux kernel'), to: at('Linux'), family: 'linux', weight: 'normal' },
+	{ lane: 'linux', from: at('Linux'), to: bottom, family: 'linux', weight: 'heavy' },
+	{ lane: 'gnu', from: at('Android'), to: bottom, family: 'linux', weight: 'normal' },
+	{ lane: 'dos', from: at('MS-DOS'), to: at('Windows XP') - bendFor('dos', 'nt'), family: 'dos', weight: 'thin' },
+	{ lane: 'nt', from: at('NT 3.1'), to: bottom, family: 'nt', weight: 'heavy' },
+];
+const curves = nodes
+	.filter((node) => node.from !== undefined)
+	.map((node) => {
+		const px = LANE_X[node.from!];
+		const bend = bendFor(node.from!, node.lane);
+		const top = node.y - bend;
+		const family = node.fromFamily ?? node.family;
+		return {
+			family,
+			weight: family === 'dos' ? 'thin' : 'normal',
+			d: `M${px} ${top}C${px} ${top + bend / 2} ${node.x} ${node.y - bend / 2} ${node.x} ${node.y}`,
+		};
+	});
+---
+
+<FigureFrame
+	class="os-lineage"
+	label="作業系統的兩條家族線。左邊是 Unix 一線：1969 年的 Unix 在 1978 年分出 BSD，BSD 一線延續到 2001 年的 Mac OS X；1983 年開始的 GNU 與 1991 年的 Linux kernel 合成 Linux，2008 年的 Android 也由 Linux 分出。右邊是 Windows 一線：1981 年的 MS-DOS、1985 年的 Windows 1.0、1995 年的 Windows 95 屬於 DOS 系，1993 年另起 NT 3.1，2001 年的 Windows XP 讓 DOS 系併入 NT，2021 年的 Windows 11 仍是 NT。"
+>
+	<svg viewBox={`0 0 340 ${height}`} aria-hidden="true">
+		<path class="divider" d={`M202 0V${height}`} />
+		{years.map((row) => <text class="year" x="28" y={row.y + 4.5} text-anchor="end">{row.year}</text>)}
+		{runs.map((run) => <path class:list={['line', run.family, run.weight]} d={`M${LANE_X[run.lane]} ${run.from}V${run.to}`} />)}
+		{curves.map((curve) => <path class:list={['line', curve.family, curve.weight]} d={curve.d} />)}
+		{
+			nodes.map((node) => {
+				const size = node.kind === 'merge' ? 10 : 7;
+				return (
+					<>
+						<rect
+							class:list={['node', node.family, node.kind]}
+							x={node.x - size / 2}
+							y={node.y - size / 2}
+							width={size}
+							height={size}
+						/>
+						<text class:list={['label', node.family, { strong: node.strong }]} x={node.x + LABEL_GAP} y={node.y + 4.5}>
+							{node.label}
+						</text>
+					</>
+				);
+			})
+		}
+	</svg>
+	<figcaption>{caption}</figcaption>
+</FigureFrame>
+
+<style>
+	.os-lineage {
+		max-width: 26rem;
+	}
+	svg {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+	.divider {
+		stroke: var(--rule);
+		stroke-width: 1;
+	}
+	text {
+		font-family: var(--font-ui), var(--font-gothic), sans-serif;
+		font-size: 13px;
+		font-weight: 500;
+		font-variant-numeric: tabular-nums;
+	}
+	.year {
+		fill: var(--muted);
+	}
+	.label {
+		fill: var(--ink);
+	}
+	.label.linux {
+		fill: var(--accent);
+	}
+	.label.strong {
+		font-weight: 600;
+	}
+	.line {
+		fill: none;
+	}
+	.line.thin {
+		stroke-width: 1;
+	}
+	.line.normal {
+		stroke-width: 1.5;
+	}
+	.line.heavy {
+		stroke-width: 3.5;
+	}
+	:is(.line, .node):is(.unix, .nt, .dos) {
+		stroke: var(--ink);
+	}
+	:is(.line, .node).linux {
+		stroke: var(--accent);
+	}
+	.node {
+		fill: var(--paper);
+		stroke-width: 1.5;
+	}
+	.node.dos {
+		stroke-width: 1;
+	}
+	.node.linux:not(.start) {
+		fill: var(--accent);
+	}
+	figcaption {
+		margin-top: 0.75rem;
+	}
+</style>
