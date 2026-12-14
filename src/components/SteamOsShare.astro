@@ -1,0 +1,90 @@
+---
+import FigureFrame from './FigureFrame.astro';
+
+// December 2024: GamingOnLinux's contemporary report.
+// January 2025–November 2026: GaugeDB's Steam survey archive.
+const shares = [
+	[2.29, 1.61], [2.06, 1.40], [1.45, 0.97], [2.33, 1.58],
+	[2.27, 1.62], [2.69, 1.85], [2.57, 1.76], [2.89, 1.88],
+	[2.64, 1.77], [2.68, 1.91], [3.05, 2.11], [3.20, 2.02],
+	[3.58, 2.18], [3.38, 2.01], [2.23, 1.16], [5.33, 2.35],
+	[4.52, 2.01], [3.99, 2.16], [3.69, 2.21], [4.01, 2.32],
+	[3.90, 2.14], [3.05, 1.92], [3.95, 2.35], [4.18, 2.25],
+];
+// Use the published Windows totals where available, and the remainder elsewhere.
+const reportedWindows = [94.79, 94.23, 94.62, 96.61, 92.33, 93.47, 93.85,
+	94.10, 93.67, 93.95, 95.03, 93.70, 93.57];
+const windows = shares.map(([linux, mac], month) =>
+	reportedWindows[month - 11] ?? 100 - linux - mac);
+
+const x = (i: number) => 35 + i * 218 / (shares.length - 1);
+const panels = [
+	{ top: 16, height: 74, min: 92, max: 100, ticks: [92, 96, 100], series: [
+		{ name: 'Windows', color: 'var(--ink)', values: windows },
+	] },
+	{ top: 114, height: 101, min: 0, max: 6, ticks: [0, 2, 4, 6], series: [
+		{ name: 'Linux', color: 'var(--accent)', values: shares.map(([linux]) => linux) },
+		{ name: 'macOS', color: 'var(--muted)', values: shares.map(([, mac]) => mac), dash: '3 2' },
+	] },
+];
+const dates = [
+	{ index: 0, label: '2024-12', anchor: 'start' },
+	{ index: 12, label: '2025-12', anchor: 'middle' },
+	{ index: 23, label: '2026-11', anchor: 'end' },
+];
+---
+
+<FigureFrame class="steam-share" label="Steam 硬體與軟體調查的作業系統占比">
+	<svg viewBox="0 0 330 240" role="img" aria-label="2024 年 12 月至 2026 年 11 月的 Steam 調查。最後一期 Windows 占 93.57%，Linux 占 4.18%，macOS 占 2.25%。">
+		{panels.map(({ top, height, min, max, ticks, series }) => {
+			const y = (value: number) => top + height * (max - value) / (max - min);
+			return <g>
+				{dates.map(({ index }) => <line x1={x(index)} x2={x(index)} y1={top} y2={top + height} />)}
+				{ticks.map((tick) => <g>
+					<line x1={x(0)} x2={x(23)} y1={y(tick)} y2={y(tick)} />
+					<text x="30" y={y(tick)} text-anchor="end" dominant-baseline="middle">{tick}%</text>
+				</g>)}
+				{series.map(({ name, color, values, dash }) => {
+					const last = values[23];
+					return <g style={{ color }}>
+						<polyline points={values.map((value, i) => `${x(i)},${y(value)}`).join(' ')} stroke-dasharray={dash} />
+						<rect x={x(23) - 2} y={y(last) - 2} width="4" height="4" fill="currentColor" />
+						<text class="series" x="260" y={y(last) - 3}>{name}</text>
+						<text class="series" x="260" y={y(last) + 10}>{last.toFixed(2)}%</text>
+					</g>;
+				})}
+			</g>;
+		})}
+		{dates.map(({ index, label, anchor }) => <text x={x(index)} y="234" text-anchor={anchor}>{label}</text>)}
+	</svg>
+	<figcaption class="caption" style="text-align: center"><slot /></figcaption>
+</FigureFrame>
+
+<style>
+	svg,
+	.caption {
+		max-width: 34rem;
+		margin-inline: auto;
+	}
+	svg {
+		display: block;
+		width: 100%;
+		font-size: 12px;
+		font-variant-numeric: tabular-nums;
+	}
+	line {
+		stroke: var(--rule);
+	}
+	text {
+		fill: var(--muted);
+	}
+	polyline {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.6;
+	}
+	.series {
+		fill: currentColor;
+		font-weight: 600;
+	}
+</style>

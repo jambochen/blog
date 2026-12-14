@@ -10,6 +10,7 @@ import FileOpenPath from '../../components/FileOpenPath.astro';
 import KernelLayers from '../../components/KernelLayers.astro';
 import LinuxBenchBars from '../../components/LinuxBenchBars.astro';
 import FileBenchBars from '../../components/FileBenchBars.astro';
+import SteamOsShare from '../../components/SteamOsShare.astro';
 import ProcessSpawn from '../../components/ProcessSpawn.astro';
 import { Image } from 'astro:assets';
 import ubuntuDesktop from '../../assets/what-is-linux/ubuntu-desktop.png';
@@ -156,6 +157,10 @@ R 的 parallel 套件有兩種常用的做法：`parallel::mclapply` 用 `fork` 
 換到 Linux 後，原來的中文輸入法得換，Photoshop/SAI2/CSP 與 Office 也沒有 Linux 版，我便另外找了開源的替代品。目前我用 fcitx5 加 RIME 輸入中文，Office 換成 LibreOffice，修圖則用 GIMP 與 Krita。Windows 我也還留著，Ubuntu 預設附有開機選單 GRUB，每次開機都可以選要進哪個系統。
 
 Steam Deck 用的 SteamOS 本身就是 Linux。Valve 公司以 Wine 為基礎開發了相容層 Proton，讓 Linux 也能執行 Windows 遊戲。現在 Steam 上大部分的遊戲都能在 Linux 上玩，不能玩的主要是有反作弊檢查的競技遊戲，比如 Valorant 用的 Riot Vanguard 就無法在 Linux 上執行。
+
+<SteamOsShare>
+  歷史數據取自 <a href="https://gaugedb.com/insights/linux-on-steam">GaugeDB</a> 與 <a href="https://www.gamingonlinux.com/2025/01/linux-user-share-on-steam-ended-2024-on-a-high-note/">GamingOnLinux</a>。
+</SteamOsShare>
 
 <figure>
   <Image
