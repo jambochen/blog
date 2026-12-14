@@ -1,6 +1,6 @@
 ---
 title: 什麼是 Linux
-description: 換到 Linux 後哪些變快、為什麼，以及 R 不換系統也能加速的方法。
+description: 為什麼我要換系統，是否值得？
 pubDate: '2026-12-14'
 tags: [Linux, Windows, Ubuntu, R, 作業系統]
 ---
@@ -12,10 +12,20 @@ import LinuxBenchBars from '../../components/LinuxBenchBars.astro';
 import FileBenchBars from '../../components/FileBenchBars.astro';
 import ProcessSpawn from '../../components/ProcessSpawn.astro';
 import { Image } from 'astro:assets';
+import ubuntuDesktop from '../../assets/what-is-linux/ubuntu-desktop.png';
 import distroMap from '../../assets/what-is-linux/linux-distro-map.png';
 import protondb from '../../assets/what-is-linux/protondb.png';
 
 從 Windows 11 換到 Ubuntu 之後，常有同學問我，Linux 到底是什麼？我平常用的 Ubuntu 是 Linux 的一個發行版。至於換了系統，跑同一份 R code 會不會比較快，我在同一台電腦上做了比較。
+
+<figure>
+  <Image
+    src={ubuntuDesktop}
+    widths={[720, 1440, 1920]}
+    sizes="(min-width: 760px) 720px, 100vw"
+    alt="Ubuntu 桌面。"
+  />
+</figure>
 
 ## 換系統的原因
 
